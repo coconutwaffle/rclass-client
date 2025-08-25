@@ -52,7 +52,14 @@ inline nlohmann::json from_message(const sio::message::ptr &m)
     case sio::message::flag_boolean:
         return json(m->get_bool());
     case sio::message::flag_integer:
-        return json(m->get_int());
+        {
+            int64_t val = m->get_int();
+            if (val < 0)
+            {
+                return json(m->get_int());
+            }
+            return json(static_cast<uint64_t>(val));
+        }
     case sio::message::flag_double:
         return json(m->get_double());
     case sio::message::flag_string:

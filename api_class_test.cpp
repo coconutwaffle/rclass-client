@@ -10,12 +10,6 @@
 
 using json = nlohmann::json;
 
-
-
-static void print_json(const std::string& title, const json& j) {
-    LOGI("JSON", title + " = " + j.dump(2));
-}
-
 int main(int argc, char** argv) {
     auto onClose = [](sio::client::close_reason reason) {
         std::cout << "[INFO] socket closed. reason = " << reason << std::endl;

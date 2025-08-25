@@ -4,6 +4,7 @@
 #include <iostream>
 #include <chrono>
 #include <ctime>
+#include <json.hpp>
 
 // --- 간단한 타임스탬프 로그 헬퍼 ---
 inline std::string now_str() {
@@ -24,3 +25,8 @@ inline std::string now_str() {
 // --- 매크로 ---
 #define LOGI(tag, msg) std::cout << "[" << now_str() << "][" << tag << "] " << msg << std::endl
 #define LOGE(tag, msg) std::cerr << "[" << now_str() << "][" << tag << "][ERR] " << msg << std::endl
+
+using json = nlohmann::json;
+void print_json(const std::string& title, const json& j) {
+    LOGI("JSON", title + " = " + j.dump(2));
+}
