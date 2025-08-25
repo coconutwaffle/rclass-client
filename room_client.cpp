@@ -153,18 +153,59 @@ void RoomClient::join(const std::string& roomId, const std::string& userId, int 
     onGroupsUpdated(groups);
 }
 
-std::string RoomClient::startProducing(int track, int timeoutMs) {
-    if (!sendTransport) throw std::runtime_error("Send transport not initialized");
-    
-    json appData = { {"trackId", track} };
-    auto producer = sendTransport->Produce(this, nullptr, nullptr, nullptr, &appData);
-    if (!producer) {
+std::string RoomClient::startProducing(webrtc::MediaStreamTrackInterface* track, int timeoutMs)
+{
+    if (!sendTransport)
+        throw std::runtime_error("Send transport not initialized");
+    if (!track)
+        throw std::invalid_argument("Track is null");
+
+    // webrtc 트랙 상태 확인 (kLive 상태 권장)
+    auto state = track->state();
+    if (state == webrtc::MediaStreamTrackInterface::TrackState::kEnded)
+        throw std::runtime_error("Track has ended");
+    // kLive/kInitializing 외 상태는 필요 시 더 제한하세요.
+
+    // appData: 서버/디버깅에 유용한 메타를 보내둡니다.
+    json appData = {
+        { "kind", (track->kind() == webrtc::MediaStreamTrackInterface::kVideoKind ? "video" : "audio") },
+        { "id",   track->id() },
+        { "label", track->id() } // label이 따로 없을 수 있어 id 재사용
+    };
+
+    mediasoupclient::Producer* rawProducer = nullptr;
+
+    try
+    {
+        // encodings(시뮬캐스트 등) / codecOptions이 없다면 nullptr
+        rawProducer = sendTransport->Produce(
+            /* Producer::Listener */ this,
+            /* track               */ track,
+            /* encodings           */ nullptr,
+            /* codecOptions        */ nullptr,
+            /* appData             */ &appData
+        );
+    }
+    catch (const std::exception& e)
+    {
+        LOGE("RoomClient", std::string("Produce() threw: ") + e.what());
+        return "";
+    }
+
+    if (!rawProducer)
+    {
         LOGE("RoomClient", "Failed to create producer");
         return "";
     }
 
-    producers[producer->GetId()] = std::unique_ptr<mediasoupclient::Producer>(producer);
-    return producer->GetId();
+    // 소유권 이전: libmediasoupclient는 caller가 소유
+    auto producerId = rawProducer->GetId();
+    producers[producerId] = std::unique_ptr<mediasoupclient::Producer>(rawProducer);
+
+    LOGI("RoomClient", std::string("Producer created: id=") + producerId +
+                       ", kind=" + (track->kind() == webrtc::MediaStreamTrackInterface::kVideoKind ? "video" : "audio"));
+
+    return producerId;
 }
 
 void RoomClient::stopProducing(const std::string& producerId) {

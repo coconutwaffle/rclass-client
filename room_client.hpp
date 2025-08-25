@@ -126,7 +126,7 @@ public:
      *       실제 트랙을 전송하려면 적절한 트랙 객체를 @c Produce 에 전달해야 합니다.
      * @throws std::runtime_error send 트랜스포트가 초기화되지 않은 경우
      */
-    std::string startProducing(int track, int timeoutMs = 8000);
+    std::string startProducing(webrtc::MediaStreamTrackInterface* track, int timeoutMs = 8000);
 
     /**
      * @brief 지정한 Producer를 중지/해제합니다.
