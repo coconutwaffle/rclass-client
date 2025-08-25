@@ -1,0 +1,18 @@
+# Build artifacts & directories
+/build/
+*.exe
+*.out
+*.dll
+*.so
+*.o
+*.obj
+*.log
+
+# Editor configuration
+.vscode/
+
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
