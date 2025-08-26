@@ -29,6 +29,7 @@ file(GLOB_RECURSE WEBRTC_LIBS "${WEBRTC_OUT}/obj/*.lib")
 
 # --- 3) 포함 경로: 소스 루트 + gen + 서드파티 ---
 include_directories(
+    include
     ${WEBRTC_SRC}
     ${WEBRTC_OUT}/gen # <-- GN이 생성한 헤더들
     ${WEBRTC_SRC}/third_party/abseil-cpp
@@ -46,7 +47,7 @@ link_directories(
 
 # requster
 add_library(requester SHARED
-    socket_request.cpp
+    src/socket_request.cpp
 )
 target_compile_definitions(requester PRIVATE REQUESTER_EXPORTS)
 # requster TLS 옵션
@@ -70,7 +71,7 @@ else()
 endif()
 
 # requester test
-add_executable(socket_test socket_test.cpp)
+add_executable(socket_test src/socket_test.cpp)
 target_link_libraries(socket_test
     PRIVATE
     requester
@@ -81,8 +82,7 @@ target_link_libraries(socket_test
 
 # API import
 add_library(MyMediasoupAPI SHARED
-    room_client.cpp
-    room_client.hpp
+    src/room_client.cpp
 )
 target_compile_definitions(MyMediasoupAPI PRIVATE MYMEDIASOUPAPI_EXPORTS)
 
@@ -96,7 +96,7 @@ target_link_libraries(MyMediasoupAPI
 )
 
 #API test
-add_executable(test api_class_test.cpp)
+add_executable(test src/api_class_test.cpp)
 target_link_libraries(test
     PRIVATE
     MyMediasoupAPI
