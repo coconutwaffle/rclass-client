@@ -83,6 +83,7 @@ target_link_libraries(socket_test
 # API import
 add_library(MyMediasoupAPI SHARED
     src/room_client.cpp
+    src/LocalTrackManager.cpp
 )
 target_compile_definitions(MyMediasoupAPI PRIVATE EXPORT_CLASS)
 
@@ -96,7 +97,9 @@ target_link_libraries(MyMediasoupAPI
 )
 
 #API test
-add_executable(test src/api_class_test.cpp)
+add_executable(test 
+    src/api_class_test.cpp
+)
 target_link_libraries(test
     PRIVATE
     MyMediasoupAPI
