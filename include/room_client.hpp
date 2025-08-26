@@ -13,15 +13,7 @@
 #include <json.hpp>
 #include <mediasoupclient.hpp>
 
-#if defined(_MSC_VER)
-    #if defined(MYMEDIASOUPAPI_EXPORTS)
-        #define MYMEDIASOUPAPI_API __declspec(dllexport)
-    #else
-        #define MYMEDIASOUPAPI_API __declspec(dllimport)
-    #endif
-#else
-    #error "Not surpported"
-#endif
+#include <export_api.hpp>
 
 /**
  * @brief Mediasoup 기반의 방(Room) 클라이언트.
@@ -39,7 +31,7 @@
  * @warning Initialize/Cleanup 호출 경로는 단일화하는 것이 안전합니다.
  *          (현재 구현은 leave()와 소멸자 모두에서 Cleanup이 이루어질 수 있습니다)
  */
-class MYMEDIASOUPAPI_API RoomClient
+class EXPORT_CLASS_API RoomClient
     : public mediasoupclient::SendTransport::Listener,
       public mediasoupclient::RecvTransport::Listener,
       public mediasoupclient::Producer::Listener,

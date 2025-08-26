@@ -34,7 +34,7 @@ int main(int argc, char** argv) {
             LOGI("EVENT", "Disconnected: " + reason);
         };
         auto onGroupsUpdated = [](const json& groups){
-            print_json("Groups updated", groups);
+            PRINT_JSON("Groups updated", groups);
         };
         auto onTransportState = [](const std::string& kind, const std::string& state){
             LOGI("TRANSPORT", kind + " -> " + state);
@@ -52,7 +52,7 @@ int main(int argc, char** argv) {
             json send_to = nullptr; // broadcast라면 null
             LOGI("CHAT", "Sending message (broadcast): " + text);
             json sendRes = client.chatSend(text, "broadcast", send_to);
-            print_json("chatSend result", sendRes);
+            PRINT_JSON("chatSend result", sendRes);
         }
 
         // --- 채팅 히스토리 조회 ---
@@ -64,7 +64,7 @@ int main(int argc, char** argv) {
             };
             LOGI("CHAT", "Fetching chat history...");
             json history = client.chatHistory(params);
-            print_json("chatHistory", history);
+            PRINT_JSON("chatHistory", history);
         }
 
         // --- 그룹 간단 테스트 (옵션) ---

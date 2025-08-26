@@ -84,7 +84,7 @@ target_link_libraries(socket_test
 add_library(MyMediasoupAPI SHARED
     src/room_client.cpp
 )
-target_compile_definitions(MyMediasoupAPI PRIVATE MYMEDIASOUPAPI_EXPORTS)
+target_compile_definitions(MyMediasoupAPI PRIVATE EXPORT_CLASS)
 
 target_link_libraries(MyMediasoupAPI
     PUBLIC

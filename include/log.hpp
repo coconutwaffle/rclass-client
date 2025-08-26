@@ -26,7 +26,5 @@ inline std::string now_str() {
 #define LOGI(tag, msg) std::cout << "[" << now_str() << "][" << tag << "] " << msg << std::endl
 #define LOGE(tag, msg) std::cerr << "[" << now_str() << "][" << tag << "][ERR] " << msg << std::endl
 
-using json = nlohmann::json;
-void print_json(const std::string& title, const json& j) {
-    LOGI("JSON", title + " = " + j.dump(2));
-}
+#define PRINT_JSON(title, j) \
+    LOGI("JSON", std::string(title) + " = " + (j).dump(2))
