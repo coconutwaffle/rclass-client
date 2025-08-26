@@ -23,8 +23,19 @@ inline std::string now_str() {
 }
 
 // --- 매크로 ---
-#define LOGI(tag, msg) std::cout << "[" << now_str() << "][" << tag << "] " << msg << std::endl
-#define LOGE(tag, msg) std::cerr << "[" << now_str() << "][" << tag << "][ERR] " << msg << std::endl
+#define LOGI(tag, msg) \
+  do { \
+    std::ostringstream oss; \
+    oss << msg; \
+    std::cout << "[" << now_str() << "][" << tag << "] " << oss.str() << std::endl; \
+  } while (0)
+
+#define LOGE(tag, msg) \
+  do { \
+    std::ostringstream oss; \
+    oss << msg; \
+    std::cerr << "[" << now_str() << "][" << tag << "][ERR] " << oss.str() << std::endl; \
+  } while (0)
 
 #define PRINT_JSON(title, j) \
     LOGI("JSON", std::string(title) + " = " + (j).dump(2))

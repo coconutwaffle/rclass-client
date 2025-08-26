@@ -33,157 +33,62 @@ inline void wait(const std::string& message = "Press Enter to continue...")
     std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
 }
 
-static int ReadInt(const std::string &prompt,
-                   int min_value,
-                   int max_value,
-                   bool allow_cancel = true,
-                   int cancel_value = -1)
-{
-    while (true)
-    {
+int ReadIndex(const std::string& prompt, int min, int max, bool allow_cancel = true) {
+    for (;;) {
         std::cout << prompt;
         std::string line;
-        if (!std::getline(std::cin, line))
-        {
-            // 입력 스트림이 닫혔으면 취소
-            return cancel_value;
+        if (!std::getline(std::cin, line)) return -1;
+        if (line.empty() && allow_cancel) return -1;
+        try {
+            int val = std::stoi(line);
+            if (val >= min && val <= max) return val;
+        } catch (...) {
+            // 다시 반복
         }
-        if (line.empty() && allow_cancel)
-        {
-            return cancel_value; // 엔터만 치면 취소로 간주
-        }
-        try
-        {
-            size_t pos = 0;
-            int v = std::stoi(line, &pos, 10);
-            if (pos != line.size())
-                throw std::invalid_argument("junk");
-            if (v < min_value || v > max_value)
-            {
-                std::cout << "out range. (" << min_value << " ~ " << max_value << ")\n";
-                continue;
-            }
-            return v;
-        }
-        catch (...)
-        {
-            std::cout << "Please enter an integer.\n";
-        }
+        std::cout << "Invalid input. Try again.\n";
     }
 }
 
 rtc::scoped_refptr<webrtc::MediaStreamTrackInterface>
-RunLocalTrackManagerInteractive(LocalTrackManager &tm)
+RunLocalTrackManagerInteractive(LocalTrackManager& tm,
+                                LocalTrackManager::TrackType type)
 {
-    LOGI("TEST", "--- Starting LocalTrackManager Interactive ---");
-
     rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> selected_track = nullptr;
 
-    for (;;)
-    {
-        std::cout << "\n=============================\n"
-                     " LocalTrackManager Menu\n"
-                     "-----------------------------\n"
-                     " 1) Acquire Audio Track\n"
-                     " 2) Acquire Video Track\n"
-                     " q) Quit\n"
-                     "=============================\n"
-                     "Select: ";
-
-        std::string choice;
-        if (!std::getline(std::cin, choice))
-            break;
-        if (choice == "q" || choice == "Q")
-            break;
-
-        if (choice == "1")
-        {
-            LOGI("TEST", "Testing Audio Track Acquisition (Interactive)...");
-            try
-            {
-                auto audioDevices = tm.ListDevices(LocalTrackManager::TrackType::Audio);
-
-                std::cout << "\n[Audio Device List]\n";
-                for (size_t i = 0; i < audioDevices.size(); ++i)
-                {
-                    std::cout << "[" << i << "] " << audioDevices[i] << "\n";
-                }
-
-                std::cout << "\nPress Enter to proceed with the default microphone (or just Enter to cancel): ";
-                std::string dummy;
-                std::getline(std::cin, dummy);
-
-                if (audioDevices.empty())
-                {
-                    LOGE("TEST", "No audio devices available.");
-                    continue;
-                }
-
-                selected_track = tm.GetTrack(LocalTrackManager::TrackType::Audio, 0);
-                if (!selected_track)
-                {
-                    LOGE("TEST", "FAILURE: Failed to get audio track.");
-                    continue;
-                }
-                std::ostringstream oss;
-                oss << "SUCCESS: Audio track created. kind=" << selected_track->kind()
-                    << ", id=" << selected_track->id();
-                LOGI("TEST", oss.str().c_str());
-                std::cout << "Audio track ready!\n";
-                break; // 첫 성공 시 반환 준비
-            }
-            catch (const std::exception &e)
-            {
-                LOGE("TEST", (std::string("Exception during audio: ") + e.what()).c_str());
-            }
-        }
-        else if (choice == "2")
-        {
-            LOGI("TEST", "Testing Video Track Acquisition (Interactive)...");
-            try
-            {
-                auto videoDevices = tm.ListDevices(LocalTrackManager::TrackType::Video);
-
-                std::cout << "\n[Video Device List]\n";
-                for (size_t i = 0; i < videoDevices.size(); ++i)
-                {
-                    std::cout << "[" << i << "] " << videoDevices[i] << "\n";
-                }
-
-                std::cout << "\nEnter camera index. (Cancel: Enter)\n";
-                int index = ReadInt(">>> index = ", 0, static_cast<int>(videoDevices.size()) - 1,
-                                    /*allow_cancel=*/true, /*cancel_value=*/-1);
-                if (index < 0)
-                {
-                    std::cout << "Canceled.\n";
-                    continue;
-                }
-
-                selected_track = tm.GetTrack(LocalTrackManager::TrackType::Video, index);
-                if (!selected_track)
-                {
-                    LOGE("TEST", "FAILURE: Failed to get video track.");
-                    continue;
-                }
-                std::ostringstream oss;
-                oss << "SUCCESS: Video track created. kind=" << selected_track->kind()
-                    << ", id=" << selected_track->id();
-                LOGI("TEST", oss.str().c_str());
-                std::cout << "Video track ready!\n";
-                break; // 첫 성공 시 반환 준비
-            }
-            catch (const std::exception &e)
-            {
-                LOGE("TEST", (std::string("Exception during video: ") + e.what()).c_str());
-            }
-        }
-        else
-        {
-            std::cout << "Invalid selection.\n";
-        }
+    auto devices = tm.ListDevices(type);
+    if (devices.empty()) {
+        std::cout << "[Error] No devices available for this type.\n";
+        return nullptr;
     }
 
-    LOGI("TEST", "--- Finished LocalTrackManager Interactive ---");
+    std::cout << "\n=============================\n";
+    if (type == LocalTrackManager::TrackType::Audio)
+        std::cout << " Audio Device List\n";
+    else
+        std::cout << " Video Device List\n";
+    std::cout << "-----------------------------\n";
+
+    for (size_t i = 0; i < devices.size(); ++i) {
+        std::cout << "[" << i << "] " << devices[i] << "\n";
+    }
+
+    std::cout << "\nEnter index (empty = cancel): ";
+    int index = ReadIndex(">>> index = ", 0, static_cast<int>(devices.size()) - 1, true);
+    if (index < 0) {
+        std::cout << "Canceled.\n";
+        return nullptr;
+    }
+
+    selected_track = tm.GetTrack(type, index);
+    if (!selected_track) {
+        std::cout << "[Error] Failed to create track.\n";
+        return nullptr;
+    }
+
+    std::ostringstream oss;
+    oss << "SUCCESS: Track created. kind=" << selected_track->kind()
+        << ", id=" << selected_track->id();
+    std::cout << oss.str() << "\n";
 
     return selected_track;
 }
@@ -260,14 +165,17 @@ int main(int argc, char **argv)
             LOGI("GROUP", "Deleted group id = " + std::to_string(deleted));
         }
 
-        auto track = RunLocalTrackManagerInteractive(tm);
-        if (track)
+        auto audio_track = RunLocalTrackManagerInteractive(tm, LocalTrackManager::TrackType::Audio);
+
+        auto video_track = RunLocalTrackManagerInteractive(tm, LocalTrackManager::TrackType::Video);
+        if (video_track && audio_track)  
         {
-            LOGI("MAIN", (std::string("Got track: kind=") + track->kind() + ", id=" + track->id()).c_str());
-            auto pid = client.startProducing(track.get(), 300);
-            std::string audioId = "NULL";
-            int gid = client.setGroup(0, pid, audioId, 300);
-            LOGI("set_group", "gruop = " + std::to_string(gid) + "  pid = " + pid);
+            LOGI("MAIN", (std::string("Got track: kind=") + video_track->kind() + ", id=" + video_track->id()).c_str());
+            LOGI("MAIN", (std::string("Got track: kind=") + audio_track->kind() + ", id=" + audio_track->id()).c_str());
+            auto apid = client.startProducing(audio_track.get(), 300);
+            auto vpid = client.startProducing(video_track.get(), 300);
+            int gid = client.setGroup(0, vpid, apid, 300);
+            LOGI("set_group", "gruop: " << gid << "  vpid = " << vpid << " apid: " << apid);
         }
         else
         {

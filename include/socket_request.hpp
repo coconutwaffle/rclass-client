@@ -1,26 +1,20 @@
-//socket_request.hpp
 #pragma once
+
 #include <sio_client.h>
 #include <json.hpp>
+
+#include <string>
+#include <functional>
 #include <future>
 #include <atomic>
 #include <mutex>
 #include <condition_variable>
 
-
-#if defined(_MSC_VER)
-    #if defined(REQUESTER_EXPORTS)
-        #define REQUESTER_API __declspec(dllexport)
-    #else
-        #define REQUESTER_API __declspec(dllimport)
-    #endif
-#else
-    #define REQUESTER_API
-#endif
+#include <export_api.hpp>
 
 /// @class SioRequester
 /// @brief socket.io-client-cpp를 감싸서 요청/응답, 이벤트 등록, 재연결을 쉽게 지원하는 유틸 클래스
-class REQUESTER_API SioRequester {
+class EXPORT_CLASS_API SioRequester {
 public:
     using CloseCallback = std::function<void(sio::client::close_reason)>;
 

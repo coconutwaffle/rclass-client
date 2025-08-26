@@ -1,6 +1,6 @@
 //socket_request.cpp
-#include "socket_request.hpp"
-#include "json_message.hpp"
+#include <socket_request.hpp>
+#include <json_message.hpp>
 
 #include <chrono>
 #include <thread>

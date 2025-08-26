@@ -1,17 +1,12 @@
 //socket_test
-#pragma once
+
 #include <sio_client.h>
-#include <future>
-#include <atomic>
-#include <thread>
-#include <chrono>
-#include <mutex>
-#include <condition_variable>
-#include <stdexcept>
 #include <iostream>
-#include "json_message.hpp" // to_message / from_message
-#include "log.hpp"
-#include "socket_request.hpp"
+#include <exception>   // std::exception
+
+#include <json_message.hpp>
+#include <log.hpp>
+#include <socket_request.hpp>
 
 
 int main() {

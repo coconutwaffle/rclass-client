@@ -49,7 +49,7 @@ link_directories(
 add_library(requester SHARED
     src/socket_request.cpp
 )
-target_compile_definitions(requester PRIVATE REQUESTER_EXPORTS)
+target_compile_definitions(requester PRIVATE EXPORT_CLASS)
 # requster TLS 옵션
 option(USE_TLS "Use TLS (wss://) for socket.io" ON)
 if(USE_TLS)

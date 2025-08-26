@@ -1,14 +1,20 @@
-#include "LocalTrackManager.hpp"
-#include "modules/video_capture/video_capture_factory.h"
-#include "pc/video_track_source.h"
-#include "rtc_base/ref_counted_object.h"
-#include "media/base/video_broadcaster.h"
-#include "api/audio_codecs/builtin_audio_encoder_factory.h"
-#include "api/audio_codecs/builtin_audio_decoder_factory.h"
-#include "api/video_codecs/builtin_video_encoder_factory.h"
-#include "api/video_codecs/builtin_video_decoder_factory.h"
+// 표준 C++ / STL (없음)
 
-#include "log.hpp"
+// WebRTC Core
+#include <api/audio_codecs/builtin_audio_encoder_factory.h>
+#include <api/audio_codecs/builtin_audio_decoder_factory.h>
+#include <api/video_codecs/builtin_video_encoder_factory.h>
+#include <api/video_codecs/builtin_video_decoder_factory.h>
+#include <modules/video_capture/video_capture_factory.h>
+#include <pc/video_track_source.h>
+#include <rtc_base/ref_counted_object.h>
+
+// WebRTC Media
+#include <media/base/video_broadcaster.h>
+
+// Local
+#include <LocalTrackManager.hpp>
+#include <log.hpp>
 class CapturerTrackSource : public webrtc::VideoTrackSource,
                             public rtc::VideoSinkInterface<webrtc::VideoFrame>
 {
@@ -94,12 +100,23 @@ LocalTrackManager::LocalTrackManager()
   network_thread = rtc::Thread::CreateWithSocketServer();
   worker_thread = rtc::Thread::Create();
   signaling_thread = rtc::Thread::Create();
+
   network_thread->Start();
   worker_thread->Start();
   signaling_thread->Start();
+
+  task_queue_factory = webrtc::CreateDefaultTaskQueueFactory();
+  adm = webrtc::AudioDeviceModule::Create(webrtc::AudioDeviceModule::kPlatformDefaultAudio,
+                                          task_queue_factory.get());
+  if (!adm) {
+    LOGE("LocalTrackManager", "Failed to create AudioDeviceModule");
+  } else {
+    adm->Init();
+  }
+  adm->Init();
   factory = webrtc::CreatePeerConnectionFactory(
       network_thread.get(), worker_thread.get(), signaling_thread.get(),
-      nullptr /* default_adm */,
+      adm,
       webrtc::CreateBuiltinAudioEncoderFactory(),
       webrtc::CreateBuiltinAudioDecoderFactory(),
       webrtc::CreateBuiltinVideoEncoderFactory(),
@@ -114,22 +131,54 @@ LocalTrackManager::LocalTrackManager()
 
 rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> LocalTrackManager::GetTrack(TrackType t, int index)
 {
+  if (!factory || !adm) {
+    LOGE("GetTrack(Audio)", "factory or adm is null");
+    return nullptr;
+  }
   if (t == TrackType::Audio)
   {
-    LOGI("GetTrack", "index unsuned");
-    cricket::AudioOptions options;
+    // 1) index가 유효하면 해당 녹음 장치로 설정
+    int16_t num_record = adm->RecordingDevices();
+    if (index >= 0 && index < num_record) {
+      int rv = adm->SetRecordingDevice(static_cast<uint16_t>(index));
+      if (rv != 0) {
+        LOGE("GetTrack(Audio)", "SetRecordingDevice(" << index <<") failed: " << rv);
+      } else {
+        // (선택) 초기화: 일부 환경에서 미리 InitRecording이 필요할 수 있음
+        rv = adm->InitRecording();
+        if (rv != 0) {
+          LOGE("GetTrack(Audio)", "InitRecording() failed: " << rv);
+        }
+      }
+    } else {
+      // 인덱스가 음수/범위밖이면 시스템 기본 장치 사용 (아무것도 안 함)
+      LOGI("GetTrack(Audio)", "use default recording device (index ignored)");
+    }
+
+    // 2) AudioSource/Track 생성
+    cricket::AudioOptions options; // 필요시 옵션 세팅
     auto audio_source = factory->CreateAudioSource(options);
+    if (!audio_source) {
+      LOGE("GetTrack(Audio)", "CreateAudioSource failed");
+      return nullptr;
+    }
+
     auto audio_track = factory->CreateAudioTrack("local_audio", audio_source.get());
+    if (!audio_track) {
+      LOGE("GetTrack(Audio)", "CreateAudioTrack failed");
+      return nullptr;
+    }
+
     return audio_track;
   }
-  else if(t == TrackType::Video) 
+  else if (t == TrackType::Video)
   {
     rtc::scoped_refptr<CapturerTrackSource> video_source =
         CapturerTrackSource::Create(index);
 
     if (!video_source)
     {
-      return false;
+      return nullptr;
     }
 
     auto video_track = factory->CreateVideoTrack("local_video", video_source.get());
@@ -140,71 +189,83 @@ rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> LocalTrackManager::GetTrac
 
 std::vector<std::string> LocalTrackManager::ListDevices(TrackType t)
 {
-    if (t == TrackType::Audio)
-        return ListAudioDevices();
-    else if (t == TrackType::Video)
-        return ListVideoDevices();
-    else {
-        LOGE("ListDevices", "Not supported");
-        return {};
-    }
+  if (t == TrackType::Audio)
+      return ListAudioDevices();
+  else if (t == TrackType::Video)
+      return ListVideoDevices();
+  else {
+      LOGE("ListDevices", "Not supported");
+      return {};
+  }
 }
 
 // -------------------- 오디오 --------------------
 std::vector<std::string> LocalTrackManager::ListAudioDevices()
 {
-    std::vector<std::string> devices;
+  std::vector<std::string> devices;
+  if (!adm) return devices;
 
-    // WebRTC C++에서는 기본 ADM으로만 동작하는 경우가 많음
-    devices.push_back("Default Microphone (ADM managed)");
-    return devices;
+  int16_t num_record = adm->RecordingDevices();
+  for (int i = 0; i < num_record; ++i) {
+    char name[webrtc::kAdmMaxDeviceNameSize] = {};
+    char guid[webrtc::kAdmMaxGuidSize] = {};
+    if (adm->RecordingDeviceName(i, name, guid) == 0) {
+      devices.push_back(std::string(name) + " (" + std::string(guid) + ")");
+    }
+  }
+
+  // Windows의 기본장치(통신/일반)를 쓰고 싶을 때를 위해 안내용 항목을 추가하고 싶다면 주석 해제:
+  // devices.push_back("Default Recording Device (system default)");
+  // devices.push_back("Default Communication Device (system comms)");
+
+  return devices;
 }
 
 // -------------------- 비디오 --------------------
 std::vector<std::string> LocalTrackManager::ListVideoDevices()
 {
-    std::vector<std::string> devices;
+  std::vector<std::string> devices;
 
-    std::unique_ptr<webrtc::VideoCaptureModule::DeviceInfo> device_info(
-        webrtc::VideoCaptureFactory::CreateDeviceInfo());
+  std::unique_ptr<webrtc::VideoCaptureModule::DeviceInfo> device_info(
+      webrtc::VideoCaptureFactory::CreateDeviceInfo());
 
-    if (!device_info)
-        return devices;
-
-    int num_devices = device_info->NumberOfDevices();
-    for (int i = 0; i < num_devices; i++)
-    {
-        char name[256];
-        char unique_name[256];
-        if (device_info->GetDeviceName(i, name, sizeof(name), unique_name, sizeof(unique_name)) == 0) {
-            devices.push_back(std::string(name) + " (" + unique_name + ")");
-        }
-    }
-
+  if (!device_info)
     return devices;
-}
 
+  int num_devices = device_info->NumberOfDevices();
+  for (int i = 0; i < num_devices; i++)
+  {
+    char name[webrtc::kAdmMaxDeviceNameSize];
+    char unique_name[webrtc::kAdmMaxGuidSize];
+    if (device_info->GetDeviceName(i, name, sizeof(name), unique_name, sizeof(unique_name)) == 0)
+    {
+      devices.push_back(std::string(name) + " (" + unique_name + ")");
+    }
+  }
+
+  return devices;
+}
 
 LocalTrackManager::~LocalTrackManager()
 {
-    factory = nullptr;
+  factory = nullptr;
 
-    // Stop threads in reverse order (signaling → worker → network)
-    if (signaling_thread)
-    {
-        signaling_thread->Stop();
-        signaling_thread.reset();
-    }
+  // Stop threads in reverse order (signaling → worker → network)
+  if (signaling_thread)
+  {
+    signaling_thread->Stop();
+    signaling_thread.reset();
+  }
 
-    if (worker_thread)
-    {
-        worker_thread->Stop();
-        worker_thread.reset();
-    }
+  if (worker_thread)
+  {
+    worker_thread->Stop();
+    worker_thread.reset();
+  }
 
-    if (network_thread)
-    {
-        network_thread->Stop();
-        network_thread.reset();
-    }
+  if (network_thread)
+  {
+    network_thread->Stop();
+    network_thread.reset();
+  }
 }
