@@ -5,12 +5,12 @@
 // c++ std
 #include <sstream>
 #include <atomic>
-
+#include <json.hpp>
 /******************************************************************************
  Mediasoup Transport Listeners
 ******************************************************************************/
 using namespace mediasoupclient;
-   
+using json = nlohmann::json;
 std::atomic<bool> need_init{true};
 
 std::future<void> RoomClient::OnConnect(Transport* transport, const nlohmann::json& dtlsParameters) {
@@ -181,9 +181,10 @@ std::string RoomClient::startProducing(webrtc::MediaStreamTrackInterface* track,
         rawProducer = sendTransport->Produce(
             /* Producer::Listener */ this,
             /* track               */ track,
+            /* RtpEncodingParameters */ nullptr,
             /* encodings           */ nullptr,
             /* codecOptions        */ nullptr,
-            /* appData             */ &appData
+            /* appData             */ appData
         );
     }
     catch (const std::exception& e)
@@ -278,11 +279,11 @@ RoomClient::json RoomClient::chatHistory(const json& params, int timeoutMs) {
     return requester->request("chat_history", params, timeoutMs).get();
 }
 
-int RoomClient::setGroup(int groupId, int videoId, int audioId, int timeoutMs) {
+int RoomClient::setGroup(int groupId, const std::string &videoId, const std::string &audioId, int timeoutMs) {
     json data = requester->request("set_group",
         json{{"groupId", groupId}, {"video_id", videoId}, {"audio_id", audioId}}, timeoutMs).get();
     int newId = data.value("groupId", -1);
-    if (newId >= 0) localGroups.insert(newId);
+    if (newId > 0) localGroups.insert(newId);
     return newId;
 }
 

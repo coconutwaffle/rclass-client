@@ -70,7 +70,7 @@ int main(int argc, char** argv) {
         // --- 그룹 간단 테스트 (옵션) ---
         {
             LOGI("GROUP", "Creating group...");
-            int newId = client.setGroup(/*groupId*/0, /*videoId*/101, /*audioId*/201);
+            int newId = client.setGroup(/*groupId*/0, std::string("NULL"), std::string("NULL"));
             LOGI("GROUP", "Created group id = " + std::to_string(newId));
 
             // 잠깐 대기 후 삭제

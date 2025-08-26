@@ -199,7 +199,7 @@ public:
      *
      * @details 성공 시 로컬 @c localGroups 에 그룹을 등록합니다.
      */
-    int setGroup(int groupId, int videoId, int audioId, int timeoutMs = 8000);
+    int setGroup(int groupId, const std::string &videoId, const std::string &audioId, int timeoutMs = 8000);
 
     /**
      * @brief 그룹을 삭제합니다.
