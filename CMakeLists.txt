@@ -25,7 +25,7 @@ set(WIN_SDK_LIBS
     ole32 oleaut32 uuid user32 gdi32 bcrypt advapi32 shell32
 )
 
-file(GLOB_RECURSE EXTRA_LIBS "${WEBRTC_OUT}/obj/*.lib")
+file(GLOB_RECURSE WEBRTC_LIBS "${WEBRTC_OUT}/obj/*.lib")
 
 # --- 3) 포함 경로: 소스 루트 + gen + 서드파티 ---
 include_directories(
@@ -88,7 +88,7 @@ target_compile_definitions(MyMediasoupAPI PRIVATE MYMEDIASOUPAPI_EXPORTS)
 
 target_link_libraries(MyMediasoupAPI
     PUBLIC
-    ${EXTRA_LIBS}
+    ${WEBRTC_LIBS}
     ${WIN_SDK_LIBS}
     D:/shin/project/Rclass/lib/libmediasoupclient/build/mediasoupclient.lib
     D:/shin/project/Rclass/lib/libmediasoupclient/build/_deps/libsdptransform-build/sdptransform.lib

@@ -4,12 +4,12 @@
 #include <unordered_set>
 #include <memory>
 #include <functional>
-#include <iostream>
 #include <stdexcept>
 #include <future>
 
 #include "socket_request.hpp"
-#include "log.hpp"
+
+//from mediasoup
 #include <json.hpp>
 #include <mediasoupclient.hpp>
 
@@ -20,7 +20,7 @@
         #define MYMEDIASOUPAPI_API __declspec(dllimport)
     #endif
 #else
-    #define MYMEDIASOUPAPI_API
+    #error "Not surpported"
 #endif
 
 /**

@@ -1,19 +1,19 @@
+// custom
 #include "room_client.hpp"
 #include "log.hpp"
-#include "Transport.hpp"
-#include "Producer.hpp"
-#include "Consumer.hpp"
-#include <future>
+
+// c++ std
 #include <sstream>
 #include <atomic>
 
 /******************************************************************************
  Mediasoup Transport Listeners
 ******************************************************************************/
-
+using namespace mediasoupclient;
+   
 std::atomic<bool> need_init{true};
 
-std::future<void> RoomClient::OnConnect(mediasoupclient::Transport* transport, const nlohmann::json& dtlsParameters) {
+std::future<void> RoomClient::OnConnect(Transport* transport, const nlohmann::json& dtlsParameters) {
     LOGI("RoomClient", "OnConnect(transportId: " << transport->GetId() << ")");
     
     std::promise<void> promise;
@@ -30,7 +30,7 @@ std::future<void> RoomClient::OnConnect(mediasoupclient::Transport* transport, c
     return promise.get_future();
 }
 
-void RoomClient::OnConnectionStateChange(mediasoupclient::Transport* transport, const std::string& connectionState) {
+void RoomClient::OnConnectionStateChange(Transport* transport, const std::string& connectionState) {
     std::stringstream ss;
     ss << "OnConnectionStateChange(transportId: " << transport->GetId() << ", state: " << connectionState << ")";
     LOGI("RoomClient", ss.str());
@@ -42,7 +42,7 @@ void RoomClient::OnConnectionStateChange(mediasoupclient::Transport* transport, 
     }
 }
 
-std::future<std::string> RoomClient::OnProduce(mediasoupclient::SendTransport* transport, const std::string& kind, nlohmann::json rtpParameters, const nlohmann::json& appData) {
+std::future<std::string> RoomClient::OnProduce(SendTransport* transport, const std::string& kind, nlohmann::json rtpParameters, const nlohmann::json& appData) {
     std::stringstream ss;
     ss << "OnProduce(transportId: " << transport->GetId() << ", kind: " << kind << ")";
     LOGI("RoomClient", ss.str());
@@ -63,7 +63,7 @@ std::future<std::string> RoomClient::OnProduce(mediasoupclient::SendTransport* t
     return promise.get_future();
 }
 
-std::future<std::string> RoomClient::OnProduceData(mediasoupclient::SendTransport* transport, const nlohmann::json& sctpStreamParameters, const std::string& label, const std::string& protocol, const nlohmann::json& appData) {
+std::future<std::string> RoomClient::OnProduceData(SendTransport* transport, const nlohmann::json& sctpStreamParameters, const std::string& label, const std::string& protocol, const nlohmann::json& appData) {
     LOGI("RoomClient", "OnProduceData(transportId: " << transport->GetId() << ")");
     
     std::promise<std::string> promise;
@@ -78,12 +78,12 @@ std::future<std::string> RoomClient::OnProduceData(mediasoupclient::SendTranspor
     return promise.get_future();
 }
 
-void RoomClient::OnTransportClose(mediasoupclient::Producer* producer) {
+void RoomClient::OnTransportClose(Producer* producer) {
     LOGI("RoomClient", "Producer's transport closed (producerId: " << producer->GetId() << ")");
     producers.erase(producer->GetId());
 }
 
-void RoomClient::OnTransportClose(mediasoupclient::Consumer* consumer) {
+void RoomClient::OnTransportClose(Consumer* consumer) {
     LOGI("RoomClient", "Consumer's transport closed (consumerId: " << consumer->GetId() << ")");
     consumers.erase(consumer->GetId());
 }
@@ -104,7 +104,7 @@ RoomClient::RoomClient(const std::string& base_url,
     bool expected = true;
     if(need_init.compare_exchange_strong(expected, false))
     {
-        mediasoupclient::Initialize();
+        Initialize();
     }
     requester = std::make_unique<SioRequester>(base_url, connectTimeoutMs,
         [this, close_cb](sio::client::close_reason const& reason) {
@@ -125,7 +125,7 @@ RoomClient::~RoomClient() {
     bool expected = false;
     if(need_init.compare_exchange_strong(expected, true))
     {
-        mediasoupclient::Cleanup();
+        Cleanup();
     }
 }
 
@@ -140,7 +140,7 @@ void RoomClient::join(const std::string& roomId, const std::string& userId, int 
         throw std::runtime_error("join_room response missing 'rtpCapabilities'");
 
     json rtpCapabilities = joinResp["rtpCapabilities"];
-    device = std::make_unique<mediasoupclient::Device>();
+    device = std::make_unique<Device>();
     device->Load(rtpCapabilities);
 
     requester->request("store_rtp_capabilities",
@@ -173,7 +173,7 @@ std::string RoomClient::startProducing(webrtc::MediaStreamTrackInterface* track,
         { "label", track->id() } // label이 따로 없을 수 있어 id 재사용
     };
 
-    mediasoupclient::Producer* rawProducer = nullptr;
+    Producer* rawProducer = nullptr;
 
     try
     {
@@ -200,7 +200,7 @@ std::string RoomClient::startProducing(webrtc::MediaStreamTrackInterface* track,
 
     // 소유권 이전: libmediasoupclient는 caller가 소유
     auto producerId = rawProducer->GetId();
-    producers[producerId] = std::unique_ptr<mediasoupclient::Producer>(rawProducer);
+    producers[producerId] = std::unique_ptr<Producer>(rawProducer);
 
     LOGI("RoomClient", std::string("Producer created: id=") + producerId +
                        ", kind=" + (track->kind() == webrtc::MediaStreamTrackInterface::kVideoKind ? "video" : "audio"));
@@ -238,7 +238,7 @@ RoomClient::ConsumeResult RoomClient::consume(const std::string& producerId,
         throw std::runtime_error("Failed to create consumer");
     }
 
-    consumers[consumer->GetId()] = std::unique_ptr<mediasoupclient::Consumer>(consumer);
+    consumers[consumer->GetId()] = std::unique_ptr<Consumer>(consumer);
     requester->request("resume_consumer", json{{"consumerId", consumer->GetId()}}, timeoutMs).get();
 
     return ConsumeResult{ consumer->GetId(), json{{"note", "TODO: MediaStream placeholder"}} };
@@ -263,7 +263,7 @@ void RoomClient::leave(int timeoutMs) {
     sendTransport.reset();
     recvTransport.reset();
     device.reset();
-	mediasoupclient::Cleanup();
+	Cleanup();
 
     if (requester) requester->close();
 }
@@ -305,7 +305,7 @@ void RoomClient::createTransports(int timeoutMs) {
     // Create send transport
     {
         json params = requester->request("create_transport", {{"producing", true}, {"consuming", false}}, timeoutMs).get();
-        sendTransport = std::unique_ptr<mediasoupclient::SendTransport>(
+        sendTransport = std::unique_ptr<SendTransport>(
             device->CreateSendTransport(this,
                 params.at("id"),
                 params.at("iceParameters"),
@@ -319,7 +319,7 @@ void RoomClient::createTransports(int timeoutMs) {
     // Create recv transport
     {
         json params = requester->request("create_transport", {{"producing", false}, {"consuming", true}}, timeoutMs).get();
-        recvTransport = std::unique_ptr<mediasoupclient::RecvTransport>(
+        recvTransport = std::unique_ptr<RecvTransport>(
             device->CreateRecvTransport(this,
                 params.at("id"),
                 params.at("iceParameters"),

@@ -1,6 +1,10 @@
 //socket_request.cpp
 #include "socket_request.hpp"
-#include "log.hpp"
+#include "json_message.hpp"
+
+#include <chrono>
+#include <thread>
+#include <stdexcept>
 
 SioRequester::SioRequester(const std::string& url,
                            int openTimeoutMs,

@@ -7,6 +7,7 @@
 
 #include "room_client.hpp"
 #include <json.hpp>
+#include "log.hpp"
 
 using json = nlohmann::json;
 

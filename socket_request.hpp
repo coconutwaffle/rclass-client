@@ -3,10 +3,10 @@
 #include <sio_client.h>
 #include <json.hpp>
 #include <future>
-#include <thread>
 #include <atomic>
-#include <stdexcept>
-#include "json_message.hpp"
+#include <mutex>
+#include <condition_variable>
+
 
 #if defined(_MSC_VER)
     #if defined(REQUESTER_EXPORTS)
