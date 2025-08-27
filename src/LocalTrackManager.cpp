@@ -22,6 +22,7 @@
 #include <chrono>
 #include "libyuv/convert.h"
 #include "api/video/i420_buffer.h"
+#include "common_video/include/video_frame_buffer_pool.h"
 #include "rtc_base/timestamp_aligner.h"
 
 class OpenCvTrackSource : public webrtc::VideoTrackSource {
@@ -56,7 +57,8 @@ protected:
           width_(width),
           height_(height),
           fps_(fps),
-          running_(true) {
+          running_(true),
+          buffer_pool_(/*zero_initialize=*/false, /*max_number_of_buffers=*/16) {
         capture_thread_ = std::thread(&OpenCvTrackSource::CaptureThread, this);
         LOGI("OpenCvTrackSource", "Capture thread started for camera");
     }
@@ -71,36 +73,35 @@ protected:
 
 private:
     void CaptureThread() {
+        cv::Mat frame;
         while (running_) {
-            cv::Mat frame;
             if (!cap_->read(frame) || frame.empty()) {
-                LOGE("OpenCvTrackSource", "Failed to read frame from camera, stopping thread.");
-                running_ = false;
+                LOGE("OpenCvTrackSource", "Failed to read frame from camera");
                 continue;
             }
+            if (!frame.isContinuous()) frame = frame.clone();
+            
+            if (frame.cols != width_ || frame.rows != height_) {
+              cv::resize(frame, frame, cv::Size(width_, height_));
+            }
 
-            rtc::scoped_refptr<webrtc::I420Buffer> i420_buffer =
-                webrtc::I420Buffer::Create(frame.cols, frame.rows);
+            auto i420 = buffer_pool_.CreateI420Buffer(width_, height_);
+            int r = libyuv::RGB24ToI420(
+              frame.data, static_cast<int>(frame.step),
+              i420->MutableDataY(), i420->StrideY(),
+              i420->MutableDataU(), i420->StrideU(),
+              i420->MutableDataV(), i420->StrideV(),
+              frame.cols, frame.rows);
+            if (r) { LOGE("OpenCvTrackSource", "RGB24ToI420 failed: " << r); continue; }
 
-            libyuv::ConvertToI420(frame.data, 0,
-                i420_buffer->MutableDataY(), i420_buffer->StrideY(),
-                i420_buffer->MutableDataU(), i420_buffer->StrideU(),
-                i420_buffer->MutableDataV(), i420_buffer->StrideV(),
-                0, 0,
-                frame.cols, frame.rows,
-                frame.cols, frame.rows,
-                libyuv::kRotate0, cricket::FOURCC_24BG);
+            int64_t ts_us = rtc::TimeMicros();;
+            webrtc::VideoFrame vf = webrtc::VideoFrame::Builder()
+              .set_video_frame_buffer(i420)
+              .set_rotation(webrtc::kVideoRotation_0)
+              .set_timestamp_us(ts_us)
+              .build();
 
-            webrtc::VideoFrame video_frame =
-                webrtc::VideoFrame::Builder()
-                    .set_video_frame_buffer(i420_buffer)
-                    .set_rotation(webrtc::kVideoRotation_0)
-                    .set_timestamp_us(rtc::TimeMicros())
-                    .build();
-
-            broadcaster_.OnFrame(video_frame);
-
-            std::this_thread::sleep_for(std::chrono::milliseconds(1000 / fps_));
+            broadcaster_.OnFrame(vf);
         }
     }
     
@@ -113,6 +114,7 @@ private:
     std::atomic<bool> running_;
     std::thread capture_thread_;
     rtc::VideoBroadcaster broadcaster_;
+    webrtc::VideoFrameBufferPool buffer_pool_;
 };
 
 
@@ -122,8 +124,7 @@ class CapturerTrackSource : public webrtc::VideoTrackSource,
 public:
   static rtc::scoped_refptr<CapturerTrackSource> Create(int device_index)
   {
-    std::unique_ptr<webrtc::VideoCaptureModule::DeviceInfo> info(
-        webrtc::VideoCaptureFactory::CreateDeviceInfo());
+    std::unique_ptr<webrtc::VideoCaptureModule::DeviceInfo> info(webrtc::VideoCaptureFactory::CreateDeviceInfo());
     if (!info)
     {
       return nullptr;
@@ -214,7 +215,6 @@ LocalTrackManager::LocalTrackManager()
   } else {
     adm->Init();
   }
-  adm->Init();
   factory = webrtc::CreatePeerConnectionFactory(
       network_thread.get(), worker_thread.get(), signaling_thread.get(),
       adm,
@@ -394,7 +394,6 @@ std::vector<std::string> LocalTrackManager::ListOpenCvVideoDevices()
 
 LocalTrackManager::~LocalTrackManager()
 {
-  factory = nullptr;
 
   // Stop threads in reverse order (signaling → worker → network)
   if (signaling_thread)
@@ -414,6 +413,7 @@ LocalTrackManager::~LocalTrackManager()
     network_thread->Stop();
     network_thread.reset();
   }
+  factory = nullptr;
 }
 
 void LocalTrackManager::test_cv()
