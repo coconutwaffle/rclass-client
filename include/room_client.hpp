@@ -174,18 +174,19 @@ public:
     /**
      * @brief 채팅 메시지를 전송합니다.
      * @param msg     메시지 본문
-     * @param mode    전송 모드(서버 구현에 따름)
-     * @param send_to 수신자 정보(JSON, 서버 구현에 따름)
+     * @param mode    ALL 이면 send_to 무시, 아니면 send_to 참고
+     * @param send_to 원하는 수신자 리스트(JSON 배열, 예: ["user1", "user2"])
      * @param timeoutMs 요청 타임아웃(ms), 기본 8000
-     * @return 서버 응답 JSON
+     * @return {msgId:"str~~~~", ts:timestamp(number)}
      */
     json chatSend(const std::string& msg, const std::string& mode, const json& send_to, int timeoutMs = 8000);
 
     /**
      * @brief 채팅 히스토리를 조회합니다.
-     * @param params 조회 파라미터(JSON, 서버 구현에 따름)
+     * @param start_seq 조회하고 싶은 채팅의 시작 번호
+     * @param end_seq 조회하고 싶은 채팅의 끝 번호
      * @param timeoutMs 요청 타임아웃(ms), 기본 8000
-     * @return 서버 응답 JSON
+     * @return [{seq, msgId, msg, mode, send_to, from}...]
      */
     json chatHistory(const int start_seq, const int end_seq, int timeoutMs = 8000);
 

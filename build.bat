@@ -14,15 +14,6 @@ set MSVC_VER=14.38.33130
 set WINSDK_VER=10.0.22621.0
 set WIN_SDK_BIN=C:/Program Files (x86)/Windows Kits/10/bin/%WINSDK_VER%/x64
 
-REM (참고용 include 경로 – CXXFLAGS에 반영)
-set MSVC_INC="C:/Program Files/Microsoft Visual Studio/2022/Community/VC/Tools/MSVC/%MSVC_VER%/include"
-set MSVC_AUX="C:/Program Files/Microsoft Visual Studio/2022/Community/VC/Auxiliary/VS/include"
-set SDK_UCRT="C:/Program Files (x86)/Windows Kits/10/include/%WINSDK_VER%/ucrt"
-set SDK_UM="C:/Program Files (x86)/Windows Kits/10/include/%WINSDK_VER%/um"
-set SDK_SHARED="C:/Program Files (x86)/Windows Kits/10/include/%WINSDK_VER%/shared"
-set SDK_WINRT="C:/Program Files (x86)/Windows Kits/10/include/%WINSDK_VER%/winrt"
-set SDK_CPPWINRT="C:/Program Files (x86)/Windows Kits/10/include/%WINSDK_VER%/cppwinrt"
-
 REM ================================
 REM 빌드 디렉터리 준비
 REM ================================
@@ -47,7 +38,7 @@ REM CMake Configure (Ninja + clang-cl + lld-link)
 REM  - WEBRTC 경로는 원본 스크립트의
 REM    LIBWEBRTC_INCLUDE_PATH / BINARY_PATH 로 매핑
 REM ======================================
-cmake -S . -B build -G Ninja ^
+cmake -S . -B build -G Ninja -DCMAKE_INSTALL_PREFIX=D:/shin/project/Rclass/out^
   -DCMAKE_BUILD_TYPE=Release ^
   -DCMAKE_C_COMPILER="%LLVM_BIN%/clang-cl.exe" ^
   -DCMAKE_CXX_COMPILER="%LLVM_BIN%/clang-cl.exe" ^
@@ -81,5 +72,9 @@ echo =======================================
 echo   Build complete!
 echo =======================================
 
+REM ================================
+REM Install
+REM ================================
+cmake --install build
 endlocal
 pause

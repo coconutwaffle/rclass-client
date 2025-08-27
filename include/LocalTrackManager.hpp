@@ -27,9 +27,6 @@ public:
     // 디바이스 목록 출력
     std::vector<std::string> ListDevices(TrackType t);
 
-    // 인덱스로 선택
-    bool SelectDevice(TrackType t, int index);
-
     void test_cv();
     void test_cv_camera();
     // 최종 Track 반환

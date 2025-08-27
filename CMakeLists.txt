@@ -24,8 +24,12 @@ set(WIN_SDK_LIBS
     winmm ws2_32 iphlpapi secur32 crypt32 dbghelp
     ole32 oleaut32 uuid user32 gdi32 bcrypt advapi32 shell32
 )
+set(THIRD_PARTY_DIR D:/shin/project/Rclass/lib)
+
 file(GLOB_RECURSE WEBRTC_LIBS "${WEBRTC_OUT}/obj/*.lib")
-file(GLOB_RECURSE OPENCV D:/shin/project/Rclass/lib/opencv/build/install/x64/vc17/staticlib/*.lib)
+file(GLOB_RECURSE OPENCV ${THIRD_PARTY_DIR}/opencv/build/install/x64/vc17/staticlib/*.lib)
+
+
 # --- 3) 포함 경로: 소스 루트 + gen + 서드파티 ---
 include_directories(
     include
@@ -34,10 +38,10 @@ include_directories(
     ${WEBRTC_SRC}/third_party/abseil-cpp
     ${WEBRTC_SRC}/third_party/libyuv/include
     ${WEBRTC_SRC}/third_party/jsoncpp/source/include
-    D:/shin/project/Rclass/lib/socket.io-client-cpp/src/
-    D:/shin/project/Rclass/lib/libmediasoupclient/include
-    D:/shin/project/Rclass/lib/libmediasoupclient/build/_deps/libsdptransform-src/include
-    D:/shin/project/Rclass/lib/opencv/build/install/include
+    ${THIRD_PARTY_DIR}/socket.io-client-cpp/src/
+    ${THIRD_PARTY_DIR}/libmediasoupclient/include
+    ${THIRD_PARTY_DIR}/libmediasoupclient/build/_deps/libsdptransform-src/include
+    ${THIRD_PARTY_DIR}/opencv/build/install/include
 )
 
 # --- 4) webrtc.lib 링크 디렉터리 ---
@@ -58,7 +62,7 @@ if(USE_TLS)
 
     target_link_libraries(requester
         PRIVATE
-        "D:/shin/project/Rclass/lib/socket.io-client-cpp/build/sioclient_tls.lib"
+        "${THIRD_PARTY_DIR}/socket.io-client-cpp/build/sioclient_tls.lib"
         OpenSSL::SSL
         OpenSSL::Crypto
     )
@@ -66,7 +70,7 @@ else()
     message(STATUS "Linking with prebuilt sioclient.lib")
     target_link_libraries(requester
         PRIVATE
-        "D:/shin/project/Rclass/lib/socket.io-client-cpp/build/sioclient.lib"
+        "${THIRD_PARTY_DIR}/socket.io-client-cpp/build/sioclient.lib"
     )
 endif()
 
@@ -91,17 +95,17 @@ target_link_libraries(MyMediasoupAPI
     PUBLIC
     ${WEBRTC_LIBS}
     ${WIN_SDK_LIBS}
-    D:/shin/project/Rclass/lib/libmediasoupclient/build/mediasoupclient.lib
-    D:/shin/project/Rclass/lib/libmediasoupclient/build/_deps/libsdptransform-build/sdptransform.lib
+    ${THIRD_PARTY_DIR}/libmediasoupclient/build/mediasoupclient.lib
+    ${THIRD_PARTY_DIR}/libmediasoupclient/build/_deps/libsdptransform-build/sdptransform.lib
     requester
     ${OPENCV}
 )
 
 #API test
-add_executable(test 
+add_executable(api_test
     src/api_class_test.cpp
 )
-target_link_libraries(test
+target_link_libraries(api_test
     PRIVATE
     MyMediasoupAPI
 )
