@@ -61,8 +61,6 @@ rtc::scoped_refptr<webrtc::MediaStreamTrackInterface>
 RunLocalTrackManagerInteractive(LocalTrackManager &tm,
                                 LocalTrackManager::TrackType type)
 {
-    rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> selected_track = nullptr;
-
     auto devices = tm.ListDevices(type);
     if (devices.empty())
     {
@@ -90,7 +88,7 @@ RunLocalTrackManagerInteractive(LocalTrackManager &tm,
         return nullptr;
     }
 
-    selected_track = tm.GetTrack(type, index);
+    auto selected_track = tm.GetTrack(type, index);
     if (!selected_track)
     {
         std::cout << "[Error] Failed to create track.\n";
@@ -199,8 +197,8 @@ int main(int argc, char **argv)
         {
             LOGI("MAIN", (std::string("Got track: kind=") + video_track->kind() + ", id=" + video_track->id()).c_str());
             LOGI("MAIN", (std::string("Got track: kind=") + audio_track->kind() + ", id=" + audio_track->id()).c_str());
-            auto apid = client.startProducing(audio_track.get(), 300);
-            auto vpid = client.startProducing(video_track.get(), 300);
+            auto apid = client.startProducing(audio_track, 300);
+            auto vpid = client.startProducing(video_track, 300);
             int gid = client.setGroup(0, vpid, apid, 300);
             LOGI("set_group", "gruop: " << gid << "  vpid = " << vpid << " apid: " << apid);
         }

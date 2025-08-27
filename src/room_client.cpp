@@ -80,7 +80,10 @@ std::future<std::string> RoomClient::OnProduceData(SendTransport* transport, con
 
 void RoomClient::OnTransportClose(Producer* producer) {
     LOGI("RoomClient", "Producer's transport closed (producerId: " << producer->GetId() << ")");
-    producers.erase(producer->GetId());
+    if (!producer) return;
+    const std::string id = producer->GetId();
+    producers.erase(id);
+    producerTracks.erase(id); 
 }
 
 void RoomClient::OnTransportClose(Consumer* consumer) {
@@ -166,7 +169,7 @@ void RoomClient::join(const std::string& roomId, const std::string& userId, int 
     onGroupsUpdated(groups);
 }
 
-std::string RoomClient::startProducing(webrtc::MediaStreamTrackInterface* track, int timeoutMs)
+std::string RoomClient::startProducing(rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> track, int timeoutMs)
 {
     if (!sendTransport)
         throw std::runtime_error("Send transport not initialized");
@@ -193,7 +196,7 @@ std::string RoomClient::startProducing(webrtc::MediaStreamTrackInterface* track,
         // encodings(시뮬캐스트 등) / codecOptions이 없다면 nullptr
         rawProducer = sendTransport->Produce(
             /* Producer::Listener */ this,
-            /* track               */ track,
+            /* track               */ track.get(),
             /* RtpEncodingParameters */ nullptr,
             /* encodings           */ nullptr,
             /* codecOptions        */ nullptr,
@@ -212,9 +215,10 @@ std::string RoomClient::startProducing(webrtc::MediaStreamTrackInterface* track,
         return "";
     }
 
-    // 소유권 이전: libmediasoupclient는 caller가 소유
+    // caller 소유이므로 unique_ptr에 넣음
     auto producerId = rawProducer->GetId();
     producers[producerId] = std::unique_ptr<Producer>(rawProducer);
+    producerTracks[producerId] = track;
 
     LOGI("RoomClient", std::string("Producer created: id=") + producerId +
                        ", kind=" + (track->kind() == webrtc::MediaStreamTrackInterface::kVideoKind ? "video" : "audio"));
@@ -227,6 +231,7 @@ void RoomClient::stopProducing(const std::string& producerId) {
     if (it != producers.end()) {
         it->second->Close();
         producers.erase(it);
+        producerTracks.erase(producerId);
     }
 }
 
@@ -273,6 +278,7 @@ void RoomClient::leave(int timeoutMs) {
         it = localGroups.erase(it);
     }
     producers.clear();
+    producerTracks.clear();
     consumers.clear();
     sendTransport.reset();
     recvTransport.reset();
