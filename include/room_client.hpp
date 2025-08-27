@@ -45,7 +45,7 @@ public:
      * @brief 그룹 목록이 갱신될 때 호출되는 콜백.
      * @param groups 서버에서 내려온 그룹 JSON
      */
-    using GroupsCallback    = std::function<void(const nlohmann::json& groups)>;
+    using onCallback    = std::function<void(const nlohmann::json& groups)>;
 
     /**
      * @brief 트랜스포트 상태가 바뀔 때 호출되는 콜백.
@@ -61,7 +61,8 @@ public:
     using CloseCallback     = std::function<void(sio::client::close_reason const&)>;
 
     // 외부 콜백들 (기본은 no-op)
-    GroupsCallback    onGroupsUpdated   = [](const nlohmann::json&) {};
+    onCallback    onGroupsUpdated   = [](const nlohmann::json&) {};
+    onCallback    onChactRecved   = [](const nlohmann::json&) {};
     TransportCallback onTransportState  = [](const TransportKind&, const std::string&) {};
 
     /**
@@ -78,7 +79,8 @@ public:
     explicit RoomClient(const std::string& base_url,
                         int connectTimeoutMs = 5000,
                         CloseCallback close_cb = nullptr,
-                        GroupsCallback groups_cb = nullptr,
+                        onCallback groups_cb = nullptr,
+                        onCallback chat_recv = nullptr,
                         TransportCallback transport_cb = nullptr);
 
     /**
@@ -185,7 +187,7 @@ public:
      * @param timeoutMs 요청 타임아웃(ms), 기본 8000
      * @return 서버 응답 JSON
      */
-    json chatHistory(const json& params, int timeoutMs = 8000);
+    json chatHistory(const int start_seq, const int end_seq, int timeoutMs = 8000);
 
     // ----------------------- 그룹 API -----------------------
 

@@ -142,8 +142,11 @@ int main(int argc, char **argv)
         {
             LOGI("TRANSPORT", kind + " -> " + state);
         };
-
-        RoomClient client(serverUrl, 5000, onClose, onGroupsUpdated, onTransportState);
+        auto onChatRecv = [](const json &msg)
+        {
+            PRINT_JSON("Chat message received", msg);
+        };
+        RoomClient client(serverUrl, 5000, onClose, onGroupsUpdated, onChatRecv, onTransportState);
         // --- 룸 조인 ---
         LOGI("JOIN", "Joining room...");
         client.join(roomId, userId);
@@ -166,7 +169,7 @@ int main(int argc, char **argv)
                 // {"cursor", ...} 필요시 사용
             };
             LOGI("CHAT", "Fetching chat history...");
-            json history = client.chatHistory(params);
+            json history = client.chatHistory(0, 100);
             PRINT_JSON("chatHistory", history);
         }
 

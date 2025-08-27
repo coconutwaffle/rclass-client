@@ -96,11 +96,13 @@ void RoomClient::OnTransportClose(Consumer* consumer) {
 RoomClient::RoomClient(const std::string& base_url,
                        int connectTimeoutMs,
                        CloseCallback close_cb,
-                       GroupsCallback groups_cb,
+                       onCallback update_group,
+                       onCallback chat_recv,
                        TransportCallback transport_cb)
 {
-    if (groups_cb)    onGroupsUpdated  = std::move(groups_cb);
+    if (update_group)    onGroupsUpdated  = std::move(update_group);
     if (transport_cb) onTransportState = std::move(transport_cb);
+    if (chat_recv) onChactRecved = std::move(chat_recv);
     bool expected = true;
     if(need_init.compare_exchange_strong(expected, false))
     {
@@ -115,7 +117,18 @@ RoomClient::RoomClient(const std::string& base_url,
 
     requester->on("update_groups",
         [this](const json& j) {
-            try { onGroupsUpdated(j); }
+            try {
+                if(this->onGroupsUpdated)
+                    this->onGroupsUpdated(j);
+            }
+            catch (...) {}
+        });
+    requester->on("chat_message", 
+        [this, chat_recv](const json& j) {
+            try { 
+                if(this->onChactRecved) 
+                    this->onChactRecved(j);
+            }
             catch (...) {}
         });
 }
@@ -275,7 +288,8 @@ RoomClient::json RoomClient::chatSend(const std::string& msg, const std::string&
     return requester->request("chat_send", payload, timeoutMs).get();
 }
 
-RoomClient::json RoomClient::chatHistory(const json& params, int timeoutMs) {
+RoomClient::json RoomClient::chatHistory(const int start_seq, const int end_seq, int timeoutMs) {
+    json params = { {"start_seq", start_seq}, {"end_seq", end_seq} };
     return requester->request("chat_history", params, timeoutMs).get();
 }
 
