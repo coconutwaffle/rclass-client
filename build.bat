@@ -7,7 +7,7 @@ set LIB_ROOT=D:/shin/project/Rclass/lib
 set LIBMS_DIR=%LIB_ROOT%/libmediasoupclient
 
 set WEBRTC_SRC=%LIB_ROOT%/webrtc-checkout/src
-set WEBRTC_OUT=%WEBRTC_SRC%/out/m120
+set WEBRTC_OUT=%WEBRTC_SRC%/out/m120_clang
 set LLVM_BIN=%WEBRTC_SRC%/third_party/llvm-build/Release+Asserts/bin
 
 set MSVC_VER=14.38.33130

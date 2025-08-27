@@ -12,6 +12,7 @@
 
 // Local / Export
 #include <export_api.hpp>
+#include <opencv2/opencv.hpp>
 
 class EXPORT_CLASS_API LocalTrackManager {
 public:
@@ -28,6 +29,8 @@ public:
     // 인덱스로 선택
     bool SelectDevice(TrackType t, int index);
 
+    void test_cv();
+    void test_cv_camera();
     // 최종 Track 반환
     rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> GetTrack(TrackType t, int index);
     ~LocalTrackManager();

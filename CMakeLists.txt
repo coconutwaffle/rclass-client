@@ -24,9 +24,8 @@ set(WIN_SDK_LIBS
     winmm ws2_32 iphlpapi secur32 crypt32 dbghelp
     ole32 oleaut32 uuid user32 gdi32 bcrypt advapi32 shell32
 )
-
 file(GLOB_RECURSE WEBRTC_LIBS "${WEBRTC_OUT}/obj/*.lib")
-
+file(GLOB_RECURSE OPENCV D:/shin/project/Rclass/lib/opencv/build/install/x64/vc17/staticlib/*.lib)
 # --- 3) 포함 경로: 소스 루트 + gen + 서드파티 ---
 include_directories(
     include
@@ -38,6 +37,7 @@ include_directories(
     D:/shin/project/Rclass/lib/socket.io-client-cpp/src/
     D:/shin/project/Rclass/lib/libmediasoupclient/include
     D:/shin/project/Rclass/lib/libmediasoupclient/build/_deps/libsdptransform-src/include
+    D:/shin/project/Rclass/lib/opencv/build/install/include
 )
 
 # --- 4) webrtc.lib 링크 디렉터리 ---
@@ -94,6 +94,7 @@ target_link_libraries(MyMediasoupAPI
     D:/shin/project/Rclass/lib/libmediasoupclient/build/mediasoupclient.lib
     D:/shin/project/Rclass/lib/libmediasoupclient/build/_deps/libsdptransform-build/sdptransform.lib
     requester
+    ${OPENCV}
 )
 
 #API test

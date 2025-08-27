@@ -269,3 +269,83 @@ LocalTrackManager::~LocalTrackManager()
     network_thread.reset();
   }
 }
+
+void LocalTrackManager::test_cv()
+{
+    // 1. 기본 Mat 생성 및 채우기
+    cv::Mat img = cv::Mat::zeros(300, 300, CV_8UC3);
+    cv::circle(img, cv::Point(150, 150), 100, cv::Scalar(0, 0, 255), -1);
+
+    // 2. 색상 변환 (BGR → GRAY)
+    cv::Mat gray;
+    cv::cvtColor(img, gray, cv::COLOR_BGR2GRAY);
+
+    // 3. 가우시안 블러
+    cv::Mat blurred;
+    cv::GaussianBlur(gray, blurred, cv::Size(7, 7), 1.5);
+
+    // 4. Canny 에지 검출
+    cv::Mat edges;
+    cv::Canny(blurred, edges, 50, 150);
+
+    // 5. 이미지 크기 변경
+    cv::Mat resized;
+    cv::resize(img, resized, cv::Size(150, 150));
+
+    // 6. 파일로 저장
+    if (!cv::imwrite("test_output.png", img))
+    {
+        std::cerr << "Failed to save image!" << std::endl;
+    }
+
+    // 7. 다시 파일 읽기
+    cv::Mat loaded = cv::imread("test_output.png");
+    if (loaded.empty())
+    {
+        std::cerr << "Failed to load saved image!" << std::endl;
+    }
+
+    // 8. 창에 띄우기
+    cv::imshow("Original", img);
+    cv::imshow("Gray", gray);
+    cv::imshow("Blurred", blurred);
+    cv::imshow("Edges", edges);
+    cv::imshow("Resized", resized);
+    cv::imshow("Reloaded", loaded);
+
+    cv::waitKey(0);
+}
+
+void LocalTrackManager::test_cv_camera()
+{
+    // 0번 카메라 열기 (노트북/웹캠)
+    cv::VideoCapture cap(0);
+    if (!cap.isOpened()) {
+        std::cerr << "❌ 카메라를 열 수 없습니다!" << std::endl;
+        return;
+    }
+
+    cv::Mat frame, gray, edges;
+    while (true) {
+        cap >> frame;
+        if (frame.empty()) break;
+
+        // 흑백 변환
+        cv::cvtColor(frame, gray, cv::COLOR_BGR2GRAY);
+
+        // 에지 검출
+        cv::Canny(gray, edges, 50, 150);
+
+        // 화면에 출력
+        cv::imshow("Camera", frame);
+        cv::imshow("Gray", gray);
+        cv::imshow("Edges", edges);
+
+        // q 또는 ESC 키 누르면 종료
+        char key = (char)cv::waitKey(30);
+        if (key == 'q' || key == 27) break;
+    }
+
+    cap.release();
+    cv::destroyAllWindows();
+}

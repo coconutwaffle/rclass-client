@@ -96,6 +96,8 @@ RunLocalTrackManagerInteractive(LocalTrackManager& tm,
 int main(int argc, char **argv)
 {
     LocalTrackManager tm{};
+    tm.test_cv();
+    tm.test_cv_camera();
     auto onClose = [](sio::client::close_reason reason)
     {
         std::cout << "[INFO] socket closed. reason = " << reason << std::endl;
