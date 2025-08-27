@@ -18,7 +18,8 @@ class EXPORT_CLASS_API LocalTrackManager {
 public:
     enum class TrackType {
         Audio,
-        Video
+        Video,
+        VideoOpenCV
     };
 
     LocalTrackManager();
@@ -44,4 +45,5 @@ private:
     rtc::scoped_refptr<webrtc::AudioDeviceModule> adm;
     std::vector<std::string> ListAudioDevices();
     std::vector<std::string> ListVideoDevices();
+    std::vector<std::string> ListOpenCvVideoDevices();
 };

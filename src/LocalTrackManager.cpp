@@ -15,6 +15,107 @@
 // Local
 #include <LocalTrackManager.hpp>
 #include <log.hpp>
+
+// For OpenCV TrackSource
+#include <thread>
+#include <atomic>
+#include <chrono>
+#include "libyuv/convert.h"
+#include "api/video/i420_buffer.h"
+#include "rtc_base/timestamp_aligner.h"
+
+class OpenCvTrackSource : public webrtc::VideoTrackSource {
+public:
+    static rtc::scoped_refptr<OpenCvTrackSource> Create(int device_index, int width, int height, int fps) {
+        auto cap = std::make_unique<cv::VideoCapture>(device_index);
+        if (!cap->isOpened()) {
+            LOGE("OpenCvTrackSource", "Failed to open camera with index: " << device_index);
+            return nullptr;
+        }
+        cap->set(cv::CAP_PROP_FRAME_WIDTH, width);
+        cap->set(cv::CAP_PROP_FRAME_HEIGHT, height);
+        cap->set(cv::CAP_PROP_FPS, fps);
+
+        return rtc::make_ref_counted<OpenCvTrackSource>(std::move(cap), width, height, fps);
+    }
+
+    // rtc::VideoSourceInterface<webrtc::VideoFrame> implementation
+    void AddOrUpdateSink(rtc::VideoSinkInterface<webrtc::VideoFrame>* sink,
+                         const rtc::VideoSinkWants& wants) override {
+        broadcaster_.AddOrUpdateSink(sink, wants);
+    }
+
+    void RemoveSink(rtc::VideoSinkInterface<webrtc::VideoFrame>* sink) override {
+        broadcaster_.RemoveSink(sink);
+    }
+
+protected:
+    explicit OpenCvTrackSource(std::unique_ptr<cv::VideoCapture> cap, int width, int height, int fps)
+        : webrtc::VideoTrackSource(/*remote=*/false),
+          cap_(std::move(cap)),
+          width_(width),
+          height_(height),
+          fps_(fps),
+          running_(true) {
+        capture_thread_ = std::thread(&OpenCvTrackSource::CaptureThread, this);
+        LOGI("OpenCvTrackSource", "Capture thread started for camera");
+    }
+
+    ~OpenCvTrackSource() override {
+        running_ = false;
+        if (capture_thread_.joinable()) {
+            capture_thread_.join();
+        }
+        LOGI("OpenCvTrackSource", "Capture thread stopped");
+    }
+
+private:
+    void CaptureThread() {
+        while (running_) {
+            cv::Mat frame;
+            if (!cap_->read(frame) || frame.empty()) {
+                LOGE("OpenCvTrackSource", "Failed to read frame from camera, stopping thread.");
+                running_ = false;
+                continue;
+            }
+
+            rtc::scoped_refptr<webrtc::I420Buffer> i420_buffer =
+                webrtc::I420Buffer::Create(frame.cols, frame.rows);
+
+            libyuv::ConvertToI420(frame.data, 0,
+                i420_buffer->MutableDataY(), i420_buffer->StrideY(),
+                i420_buffer->MutableDataU(), i420_buffer->StrideU(),
+                i420_buffer->MutableDataV(), i420_buffer->StrideV(),
+                0, 0,
+                frame.cols, frame.rows,
+                frame.cols, frame.rows,
+                libyuv::kRotate0, cricket::FOURCC_24BG);
+
+            webrtc::VideoFrame video_frame =
+                webrtc::VideoFrame::Builder()
+                    .set_video_frame_buffer(i420_buffer)
+                    .set_rotation(webrtc::kVideoRotation_0)
+                    .set_timestamp_us(rtc::TimeMicros())
+                    .build();
+
+            broadcaster_.OnFrame(video_frame);
+
+            std::this_thread::sleep_for(std::chrono::milliseconds(1000 / fps_));
+        }
+    }
+    
+    rtc::VideoSourceInterface<webrtc::VideoFrame>* source() override { return this; }
+
+    std::unique_ptr<cv::VideoCapture> cap_;
+    const int width_;
+    const int height_;
+    const int fps_;
+    std::atomic<bool> running_;
+    std::thread capture_thread_;
+    rtc::VideoBroadcaster broadcaster_;
+};
+
+
 class CapturerTrackSource : public webrtc::VideoTrackSource,
                             public rtc::VideoSinkInterface<webrtc::VideoFrame>
 {
@@ -184,6 +285,31 @@ rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> LocalTrackManager::GetTrac
     auto video_track = factory->CreateVideoTrack("local_video", video_source.get());
     return video_track;
   }
+  else if (t == TrackType::VideoOpenCV)
+  {
+      if (!factory)
+      {
+          LOGE("GetTrack(OpenCV)", "factory is null");
+          return nullptr;
+      }
+
+      // Default resolution and FPS
+      const int width = 640;
+      const int height = 480;
+      const int fps = 30;
+
+      rtc::scoped_refptr<OpenCvTrackSource> video_source =
+          OpenCvTrackSource::Create(index, width, height, fps);
+
+      if (!video_source)
+      {
+          LOGE("GetTrack(OpenCV)", "Failed to create OpenCvTrackSource for device index " << index);
+          return nullptr;
+      }
+
+      auto video_track = factory->CreateVideoTrack("opencv_video", video_source.get());
+      return video_track;
+  }
   return nullptr;
 }
 
@@ -193,6 +319,8 @@ std::vector<std::string> LocalTrackManager::ListDevices(TrackType t)
       return ListAudioDevices();
   else if (t == TrackType::Video)
       return ListVideoDevices();
+  else if (t == TrackType::VideoOpenCV)
+      return ListOpenCvVideoDevices();
   else {
       LOGE("ListDevices", "Not supported");
       return {};
@@ -244,6 +372,24 @@ std::vector<std::string> LocalTrackManager::ListVideoDevices()
   }
 
   return devices;
+}
+
+std::vector<std::string> LocalTrackManager::ListOpenCvVideoDevices()
+{
+    std::vector<std::string> devices;
+    // Probe for cameras by trying to open them.
+    // We check up to 10 devices, which is a reasonable limit.
+    for (int i = 0; i < 10; ++i) {
+        cv::VideoCapture cap(i);
+        if (cap.isOpened()) {
+            devices.push_back("OpenCV Camera #" + std::to_string(i));
+            cap.release();
+        } else {
+            // If we can't open a device, we assume there are no more.
+            break;
+        }
+    }
+    return devices;
 }
 
 LocalTrackManager::~LocalTrackManager()

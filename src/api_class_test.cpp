@@ -24,7 +24,7 @@ using json = nlohmann::json;
 #include <sstream>
 #include <limits>
 
-inline void wait(const std::string& message = "Press Enter to continue...")
+inline void wait(const std::string &message = "Press Enter to continue...")
 {
     std::cout << message;
     std::cout.flush();
@@ -33,16 +33,24 @@ inline void wait(const std::string& message = "Press Enter to continue...")
     std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
 }
 
-int ReadIndex(const std::string& prompt, int min, int max, bool allow_cancel = true) {
-    for (;;) {
+int ReadIndex(const std::string &prompt, int min, int max, bool allow_cancel = true)
+{
+    for (;;)
+    {
         std::cout << prompt;
         std::string line;
-        if (!std::getline(std::cin, line)) return -1;
-        if (line.empty() && allow_cancel) return -1;
-        try {
+        if (!std::getline(std::cin, line))
+            return -1;
+        if (line.empty() && allow_cancel)
+            return -1;
+        try
+        {
             int val = std::stoi(line);
-            if (val >= min && val <= max) return val;
-        } catch (...) {
+            if (val >= min && val <= max)
+                return val;
+        }
+        catch (...)
+        {
             // 다시 반복
         }
         std::cout << "Invalid input. Try again.\n";
@@ -50,13 +58,14 @@ int ReadIndex(const std::string& prompt, int min, int max, bool allow_cancel = t
 }
 
 rtc::scoped_refptr<webrtc::MediaStreamTrackInterface>
-RunLocalTrackManagerInteractive(LocalTrackManager& tm,
+RunLocalTrackManagerInteractive(LocalTrackManager &tm,
                                 LocalTrackManager::TrackType type)
 {
     rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> selected_track = nullptr;
 
     auto devices = tm.ListDevices(type);
-    if (devices.empty()) {
+    if (devices.empty())
+    {
         std::cout << "[Error] No devices available for this type.\n";
         return nullptr;
     }
@@ -68,19 +77,22 @@ RunLocalTrackManagerInteractive(LocalTrackManager& tm,
         std::cout << " Video Device List\n";
     std::cout << "-----------------------------\n";
 
-    for (size_t i = 0; i < devices.size(); ++i) {
+    for (size_t i = 0; i < devices.size(); ++i)
+    {
         std::cout << "[" << i << "] " << devices[i] << "\n";
     }
 
     std::cout << "\nEnter index (empty = cancel): ";
     int index = ReadIndex(">>> index = ", 0, static_cast<int>(devices.size()) - 1, true);
-    if (index < 0) {
+    if (index < 0)
+    {
         std::cout << "Canceled.\n";
         return nullptr;
     }
 
     selected_track = tm.GetTrack(type, index);
-    if (!selected_track) {
+    if (!selected_track)
+    {
         std::cout << "[Error] Failed to create track.\n";
         return nullptr;
     }
@@ -96,8 +108,8 @@ RunLocalTrackManagerInteractive(LocalTrackManager& tm,
 int main(int argc, char **argv)
 {
     LocalTrackManager tm{};
-    tm.test_cv();
-    tm.test_cv_camera();
+    // tm.test_cv();
+    // tm.test_cv_camera();
     auto onClose = [](sio::client::close_reason reason)
     {
         std::cout << "[INFO] socket closed. reason = " << reason << std::endl;
@@ -106,24 +118,28 @@ int main(int argc, char **argv)
 
     // 인자: <serverUrl> <roomId> <userId>
     std::string serverUrl = (argc > 1) ? argv[1] : "https://test.coconutwaffle.org:7000";
-    std::string roomId    = (argc > 2) ? argv[2] : "room-123";
-    std::string userId    = (argc > 3) ? argv[3] : "user-42";
+    std::string roomId = (argc > 2) ? argv[2] : "default-room";
+    std::string userId = (argc > 3) ? argv[3] : "user-computer";
 
     LOGI("APP", "Starting client");
     LOGI("APP", "  serverUrl = " + serverUrl);
     LOGI("APP", "  roomId    = " + roomId);
     LOGI("APP", "  userId    = " + userId);
 
-    try {
+    try
+    {
 
         // --- 콜백 등록 ---
-        auto onDisconnect = [](const std::string& reason){
+        auto onDisconnect = [](const std::string &reason)
+        {
             LOGI("EVENT", "Disconnected: " + reason);
         };
-        auto onGroupsUpdated = [](const json& groups){
+        auto onGroupsUpdated = [](const json &groups)
+        {
             PRINT_JSON("Groups updated", groups);
         };
-        auto onTransportState = [](const std::string& kind, const std::string& state){
+        auto onTransportState = [](const std::string &kind, const std::string &state)
+        {
             LOGI("TRANSPORT", kind + " -> " + state);
         };
 
@@ -146,7 +162,7 @@ int main(int argc, char **argv)
         {
             json params = {
                 {"room_id", roomId},
-                {"limit",   20}
+                {"limit", 20}
                 // {"cursor", ...} 필요시 사용
             };
             LOGI("CHAT", "Fetching chat history...");
@@ -157,7 +173,7 @@ int main(int argc, char **argv)
         // --- 그룹 간단 테스트 (옵션) ---
         {
             LOGI("GROUP", "Creating group...");
-            int newId = client.setGroup(/*groupId*/0, std::string("NULL"), std::string("NULL"));
+            int newId = client.setGroup(/*groupId*/ 0, std::string("NULL"), std::string("NULL"));
             LOGI("GROUP", "Created group id = " + std::to_string(newId));
 
             // 잠깐 대기 후 삭제
@@ -169,8 +185,14 @@ int main(int argc, char **argv)
 
         auto audio_track = RunLocalTrackManagerInteractive(tm, LocalTrackManager::TrackType::Audio);
 
-        auto video_track = RunLocalTrackManagerInteractive(tm, LocalTrackManager::TrackType::Video);
-        if (video_track && audio_track)  
+        char answer;
+        std::cout << "cv video (y/n): ";
+        std::cin >> answer;
+        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+        auto video_track = (answer == 'y' || answer == 'Y')
+                               ? RunLocalTrackManagerInteractive(tm, LocalTrackManager::TrackType::VideoOpenCV)
+                               : RunLocalTrackManagerInteractive(tm, LocalTrackManager::TrackType::Video);
+        if (video_track && audio_track)
         {
             LOGI("MAIN", (std::string("Got track: kind=") + video_track->kind() + ", id=" + video_track->id()).c_str());
             LOGI("MAIN", (std::string("Got track: kind=") + audio_track->kind() + ", id=" + audio_track->id()).c_str());
@@ -189,7 +211,9 @@ int main(int argc, char **argv)
         LOGI("APP", "Leaving room...");
         client.leave();
         LOGI("APP", "Bye.");
-    } catch (const std::exception& e) {
+    }
+    catch (const std::exception &e)
+    {
         LOGE("APP", e.what());
         return 1;
     }
