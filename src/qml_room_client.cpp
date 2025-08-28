@@ -19,7 +19,6 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
     connect(worker_, &RoomWorker::consumed, this, &QmlRoomClient::consumed);
     connect(worker_, &RoomWorker::chatSent, this, &QmlRoomClient::chatSent);
     connect(worker_, &RoomWorker::chatHist, this, &QmlRoomClient::chatHist);
-    connect(worker_, &RoomWorker::groupsGot, this, &QmlRoomClient::groupsGot);
     connect(worker_, &RoomWorker::onlineUsersGot, this, &QmlRoomClient::onlineUsersGot);
     connect(worker_, &RoomWorker::errorOccurred, this, &QmlRoomClient::errorOccurred);
 

@@ -16,3 +16,10 @@ CMakeCache.txt
 CMakeFiles/
 cmake_install.cmake
 Makefile
+
+# Qt / Qt Creator files
+*.user
+CMakeLists.txt.user
+moc_*.cpp
+ui_*.h
+qrc_*.cpp

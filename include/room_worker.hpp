@@ -46,7 +46,6 @@ Q_SIGNALS:
 
     void chatSent(QJsonObject result);
     void chatHist(QJsonArray result);
-    void groupsGot(QJsonArray groups);
     void onlineUsersGot(QJsonArray users);
 
     void errorOccurred(QString message);

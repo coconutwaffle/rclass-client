@@ -194,7 +194,7 @@ void RoomWorker::getGroups(int timeoutMs)
     try
     {
         auto rs = core_->getGroups(timeoutMs);
-        Q_EMIT groupsGot(QJsonDocument::fromJson(QByteArray::fromStdString(rs.dump())).array());
+        Q_EMIT groupsUpdated(QJsonDocument::fromJson(QByteArray::fromStdString(rs.dump())).array());
     }
     catch (const std::exception &e)
     {
