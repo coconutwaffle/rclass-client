@@ -1,14 +1,34 @@
-import QtQuick
-import QtQuick.Controls
+import QtQuick 2.15
+import QtQuick.Controls 2.15
+import QtQuick.Window 2.15
+import QtQuick.Layouts 1.15
+import Coconut 1.0
 
-ApplicationWindow {
-    width: 640
-    height: 480
-    visible: true
-    title: "Rclass UI"
+Rectangle {
+    width: 1024
+    height: 768
 
-    Text {
-        anchors.centerIn: parent
-        text: "Hello, World!"
+    ApplicationWindow {
+        id: appWindow
+        width: parent.width
+        height: parent.height
+        visible: true
+        title: "Rclass Control"
+
+        StackLayout {
+            id: viewStack
+            anchors.fill: parent
+            currentIndex: RoomClient.joined ? 1 : 0
+
+            LoginView { }
+            MainView { }
+        }
+
+        Connections {
+            target: RoomClient
+            function onJoinedChanged() {
+                viewStack.currentIndex = RoomClient.joined ? 1 : 0
+            }
+        }
     }
 }

@@ -1,5 +1,9 @@
 <RCC>
     <qresource prefix="/">
         <file>main.qml</file>
+        <file>LoginView.qml</file>
+        <file>ChatView.qml</file>
+        <file>MediaView.qml</file>
+        <file>MainView.qml</file>
     </qresource>
 </RCC>

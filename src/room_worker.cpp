@@ -2,10 +2,12 @@
 #include <QJsonDocument>
 #include <QThread>
 #include "video_track_renderer.hpp" // webrtc VideoTrack → QVideoSink
-
+#include <log.hpp>
 RoomWorker::RoomWorker(const QString &baseUrl, QObject *parent)
     : QObject(parent)
 {
+    LOGI("RoomWorker created in thread %p", QThread::currentThread());
+    LOGI("RoomWorker::RoomWorker baseUrl=%s", baseUrl.toStdString().c_str());
     baseUrl_ = std::move(baseUrl);
 }
 bool RoomWorker::initialize()

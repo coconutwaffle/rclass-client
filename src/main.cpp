@@ -5,9 +5,11 @@
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
-    auto room = new QmlRoomClient(&app);
+    
+    QmlRoomClient* roomClient = new QmlRoomClient(&app);
+    qmlRegisterSingletonInstance<QmlRoomClient>("Coconut", 1, 0, "RoomClient", roomClient);
+
     QQmlApplicationEngine engine;
-    engine.rootContext()->setContextProperty("room", room);
     engine.load(QUrl(QStringLiteral("qrc:/main.qml")));
     if (engine.rootObjects().isEmpty()) return -1;
     return app.exec();
