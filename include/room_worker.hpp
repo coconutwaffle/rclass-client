@@ -1,0 +1,58 @@
+#pragma once
+#include <QObject>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QString>
+#include <memory>
+#include "room_client.hpp"        // 기존 RoomClient
+#include "LocalTrackManager.hpp"  // 로컬 트랙(선택)
+
+class RoomWorker : public QObject {
+    Q_OBJECT
+public:
+    explicit RoomWorker(const QString& baseUrl, QObject* parent=nullptr);
+public Q_SLOTS:
+    bool initialize();
+    void dystroy();
+    void join(QString roomId, QString userId, int timeoutMs = 8000);
+    void leave(int timeoutMs = 8000);
+
+    // 로컬 트랙 → 프로듀싱
+    void startLocalVideo(int deviceIndex, int timeoutMs = 8000);
+    void stopProducing(QString producerId);
+
+    // 원격 consume
+    void consumeVideo(QString producerId, QString kind = "video", int timeoutMs = 8000);
+    void closeConsumer(QString consumerId);
+
+    // 채팅/그룹
+    void chatSend(QString msg, QString mode, QJsonArray sendTo, int timeoutMs=8000);
+    void chatHistory(int startSeq, int endSeq, int timeoutMs=8000);
+    void setGroup(int groupId, QString videoId, QString audioId, int timeoutMs=8000);
+    void delGroup(int groupId, int timeoutMs=8000);
+    void getGroups(int timeoutMs=8000);
+    void getOnlineUsers(int timeoutMs=8000);
+
+Q_SIGNALS:
+    void joined(QString roomId, QString userId);
+    void left();
+
+    void transportStateChanged(QString kind, QString state);
+    void groupsUpdated(QJsonArray groups);
+    void chatReceived(QJsonObject message);
+
+    void produced(QString producerId);
+    void consumed(QString consumerId, QObject* renderer); // renderer는 QObject*(VideoTrackRenderer*)
+
+    void chatSent(QJsonObject result);
+    void chatHist(QJsonArray result);
+    void groupsGot(QJsonArray groups);
+    void onlineUsersGot(QJsonArray users);
+
+    void errorOccurred(QString message);
+
+private:
+    std::unique_ptr<RoomClient> core_{nullptr};
+    std::unique_ptr<LocalTrackManager> local_{nullptr}; // 선택
+    QString roomId_, userId_, baseUrl_;
+};

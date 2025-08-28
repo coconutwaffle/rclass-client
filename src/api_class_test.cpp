@@ -18,11 +18,122 @@
 #include "api/video_codecs/builtin_video_encoder_factory.h"
 #include "rtc_base/thread.h"
 
+#include "raw_frame.hpp" 
+
 using json = nlohmann::json;
 #include <iostream>
 #include <string>
 #include <sstream>
 #include <limits>
+using namespace rclass;
+#include <api/video/i420_buffer.h>
+// 픽셀 검사 도우미 (ARGB 메모리 순서: [B,G,R,A])
+static void expect_rgb(const uint8_t* argb, int stride, int x, int y,
+                       int exp_r, int exp_g, int exp_b, int tol = 1)
+{
+    const uint8_t* p = argb + y * stride + x * 4;
+    const int r = p[2], g = p[1], b = p[0];
+    auto is_near = [tol](int a, int b){ return std::abs(a - b) <= tol; };
+    if (!(is_near(r, exp_r) && is_near(g, exp_g) && is_near(b, exp_b))) {
+        std::cerr << "RGB mismatch at (" << x << "," << y << ") "
+                  << "got=(" << r << "," << g << "," << b << "), "
+                  << "exp=(" << exp_r << "," << exp_g << "," << exp_b << "), "
+                  << "tol=" << tol << "\n";
+        std::abort();
+    }
+}
+
+// Y(0..255) → gray(Limited601) 기대값
+// BT.601, Limited Range: C = Y - 16, gray ≈ round(1.164 * C)
+static int y_to_gray_limited601(int y) {
+    int c = std::max(0, y - 16);
+    int g = static_cast<int>(std::lround(1.164 * c)); // 255/219≈1.164
+    if (g < 0) g = 0; else if (g > 255) g = 255;
+    return g;
+}
+
+// 회색(Y=val, U=128, V=128) 프레임 생성
+static webrtc::VideoFrame MakeGrayI420(int w, int h, uint8_t Yval) {
+    rtc::scoped_refptr<webrtc::I420Buffer> buf = webrtc::I420Buffer::Create(w, h);
+    // Y
+    for (int y = 0; y < h; ++y)
+        std::memset(buf->MutableDataY() + y * buf->StrideY(), Yval, w);
+    // U,V (1/2 크기)
+    const int cw = (w + 1) / 2;
+    const int ch = (h + 1) / 2;
+    for (int y = 0; y < ch; ++y) {
+        std::memset(buf->MutableDataU() + y * buf->StrideU(), 128, cw);
+        std::memset(buf->MutableDataV() + y * buf->StrideV(), 128, cw);
+    }
+    return webrtc::VideoFrame::Builder()
+        .set_video_frame_buffer(buf)
+        .set_timestamp_us(1234567)
+        .build();
+}
+
+int test_raw_frame()
+{
+    const int W = 8, H = 6;
+
+    auto run_one = [&](Range range, int y1, int y2) -> bool {
+        // 1) 목적지 버퍼 제공
+        std::vector<uint8_t> argb_buf;
+        int argb_stride = 0;
+
+        RequestARGBBuffer req = [&](int w, int h, int64_t ts_us) -> ARGBView {
+            (void)ts_us;
+            argb_stride = w * 4;
+            argb_buf.resize(argb_stride * h);
+            return ARGBView{ argb_buf.data(), argb_stride, w, h, ts_us };
+        };
+
+        bool ready_called = false;
+        int ready_w = 0, ready_h = 0;
+        int64_t ready_ts = 0;
+
+        ARGBReadyCallback on_ready = [&](const ARGBView& v) {
+            ready_called = true;
+            ready_w = v.w; ready_h = v.h; ready_ts = v.ts_us;
+        };
+
+        RawVideoSink sink(std::move(req), std::move(on_ready), range);
+
+        // 2) 첫 프레임 (Y=y1)
+        auto f1 = MakeGrayI420(W, H, static_cast<uint8_t>(y1));
+        sink.OnFrame(f1);
+        if (!ready_called) { std::cerr << "on_ready not called\n"; return false; }
+        if (ready_w != W || ready_h != H) {
+            std::cerr << "Unexpected size: " << ready_w << "x" << ready_h
+                      << " expected " << W << "x" << H << "\n";
+            return false;
+        }
+
+        // 3) 기대값 계산 & 검증
+        int g1 = (range == Range::FullJPEG) ? y1 : y_to_gray_limited601(y1);
+        expect_rgb(argb_buf.data(), argb_stride, 0,     0,     g1, g1, g1);
+        expect_rgb(argb_buf.data(), argb_stride, W - 1, H - 1, g1, g1, g1);
+
+        // 4) 두 번째 프레임 (Y=y2)
+        ready_called = false;
+        auto f2 = MakeGrayI420(W, H, static_cast<uint8_t>(y2));
+        sink.OnFrame(f2);
+        if (!ready_called) { std::cerr << "on_ready not called (2)\n"; return false; }
+
+        int g2 = (range == Range::FullJPEG) ? y2 : y_to_gray_limited601(y2);
+        expect_rgb(argb_buf.data(), argb_stride, 3, 2, g2, g2, g2);
+
+        return true;
+    };
+
+    // ✅ Limited601 모드 검증 (예: Y=80→74 부근, Y=200→213 부근)
+    if (!run_one(Range::Limited601, 80, 200)) return 1;
+
+    // ✅ FullJPEG 모드 검증 (Y 그대로 기대)
+    if (!run_one(Range::FullJPEG, 80, 200)) return 1;
+
+    std::cout << "RawVideoSink tests passed for both Limited601 and FullJPEG.\n";
+    return 0;
+}
 
 inline void wait(const std::string &message = "Press Enter to continue...")
 {
@@ -105,6 +216,7 @@ RunLocalTrackManagerInteractive(LocalTrackManager &tm,
 
 int main(int argc, char **argv)
 {
+    test_raw_frame();
     LocalTrackManager tm{};
     // tm.test_cv();
     // tm.test_cv_camera();

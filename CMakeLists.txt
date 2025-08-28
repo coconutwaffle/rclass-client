@@ -6,6 +6,9 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+include(CheckCXXCompilerFlag)
+
 add_compile_options(/utf-8 /w /EHsc /GR-)
 add_definitions(
   -DWIN32 -D_WINDOWS -DWIN32_LEAN_AND_MEAN -DNOMINMAX
@@ -90,6 +93,7 @@ target_link_libraries(socket_test
 add_library(MyMediasoupAPI SHARED
     src/room_client.cpp
     src/LocalTrackManager.cpp
+    src/raw_frame.cpp
 )
 target_compile_definitions(MyMediasoupAPI PRIVATE EXPORT)
 
@@ -111,6 +115,7 @@ target_link_libraries(api_test
     PRIVATE
     MyMediasoupAPI
 )
+
 # C API export
 add_library(romm_client_api SHARED
     src/export_c_api.cpp
@@ -120,31 +125,49 @@ target_link_libraries(romm_client_api
     MyMediasoupAPI
 )
 
-# ===========================================
-# Install rules
-# ===========================================
-include(GNUInstallDirs)
+#QT UI qt will use MyMediasoupAPI
+find_package(Qt6 REQUIRED COMPONENTS 
+  Core Gui Qml Quick 
+  QuickControls2 Concurrent 
+  Multimedia
+)
+qt_standard_project_setup()
 
-# DLL/EXE → bin, import lib → lib
-install(TARGETS requester MyMediasoupAPI romm_client_api
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}  # .dll
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}  # .so/.dylib (Unix)
-    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}  # .lib import library
+set(CMAKE_AUTORCC ON)
+
+add_compile_definitions(QT_NO_KEYWORDS)
+
+qt_add_executable(main
+  MANUAL_FINALIZATION
+  src/main.cpp
+  qml/resources.qrc
+  src/main.cpp
+  src/qml_room_client.cpp
+  src/room_worker.cpp
+  include/qml_room_client.hpp
+  include/room_worker.hpp
+  include/video_track_renderer.hpp
 )
 
-install(TARGETS socket_test api_test
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+target_include_directories(main PRIVATE
+  include
+)
+# 6) Qt 라이브러리 링크
+target_link_libraries(main
+  PRIVATE
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Qml
+  Qt6::Quick
+  Qt6::QuickControls2
+  Qt6::Concurrent
+  Qt6::Multimedia
+  MyMediasoupAPI
 )
 
-# 공개 헤더 설치 (네가 외부에 공개하려는 include/*)
-install(FILES
-    ${CMAKE_CURRENT_SOURCE_DIR}/include/room_client.hpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/include/LocalTrackManager.hpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/include/export_c_api.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/include/export_api.hpp
-    ${THIRD_PARTY_DIR}/libmediasoupclient/build/_deps/libsdptransform-src/include/json.hpp
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/MyMediasoupAPI
-)
+set_target_properties(main PROPERTIES QT_QML_MODULES "app")
 
-# 필요하면 OpenCV/OpenSSL 같은 외부 DLL 복사도 여기에 추가 가능
+qt_import_plugins(main INCLUDE_BY_TYPE platforms INCLUDE qwindows)
+qt_import_plugins(main INCLUDE_BY_TYPE imageformats INCLUDE qico qjpeg)
 
+qt_finalize_executable(main)

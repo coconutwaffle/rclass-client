@@ -15,13 +15,6 @@ set WINSDK_VER=10.0.22621.0
 set WIN_SDK_BIN=C:/Program Files (x86)/Windows Kits/10/bin/%WINSDK_VER%/x64
 
 REM ================================
-REM 빌드 디렉터리 준비
-REM ================================
-if not exist build (
-    mkdir build
-)
-
-REM ================================
 REM CMake configure (clang-cl + lld-link)
 REM ================================
 set CXXFLAGS=-fmsc-version=1934 /EHsc ^
@@ -32,6 +25,9 @@ set CXXFLAGS=-fmsc-version=1934 /EHsc ^
  \"-imsvcC:/Program Files (x86)/Windows Kits/10/include/%WINSDK_VER%/shared\" ^
  \"-imsvcC:/Program Files (x86)/Windows Kits/10/include/%WINSDK_VER%/winrt\" ^
  \"-imsvcC:/Program Files (x86)/Windows Kits/10/include/%WINSDK_VER%/cppwinrt\"
+
+
+call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvarsall.bat" x64 -vcvars_ver=14.38.33130
 
 REM ======================================
 REM CMake Configure (Ninja + clang-cl + lld-link)
@@ -47,6 +43,7 @@ cmake -S . -B build -G Ninja -DCMAKE_INSTALL_PREFIX=D:/shin/project/Rclass/out^
   -DCMAKE_RC_COMPILER="%WIN_SDK_BIN%/rc.exe" ^
   -DCMAKE_MT="%WIN_SDK_BIN%/mt.exe" ^
   -DCMAKE_MSVC_RUNTIME_LIBRARY="MultiThreaded" ^
+  -DCMAKE_PREFIX_PATH=D:\shin\project\Rclass\lib\qt5_instasll^
   -DCMAKE_CXX_FLAGS="%CXXFLAGS%" ^
   -DWEBRTC_SRC="%WEBRTC_SRC%" ^
   -DWEBRTC_OUT="%WEBRTC_OUT%"
@@ -72,9 +69,4 @@ echo =======================================
 echo   Build complete!
 echo =======================================
 
-REM ================================
-REM Install
-REM ================================
-cmake --install build
 endlocal
-pause
