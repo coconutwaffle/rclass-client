@@ -14,7 +14,7 @@
 #include <export_api.hpp>
 #include <opencv2/opencv.hpp>
 
-class EXPORT_CLASS_API LocalTrackManager {
+class EXPORT_API LocalTrackManager {
 public:
     enum class TrackType {
         Audio,

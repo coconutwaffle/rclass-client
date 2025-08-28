@@ -31,7 +31,7 @@
  * @warning Initialize/Cleanup 호출 경로는 단일화하는 것이 안전합니다.
  *          (현재 구현은 leave()와 소멸자 모두에서 Cleanup이 이루어질 수 있습니다)
  */
-class EXPORT_CLASS_API RoomClient
+class EXPORT_API RoomClient
     : public mediasoupclient::SendTransport::Listener,
       public mediasoupclient::RecvTransport::Listener,
       public mediasoupclient::Producer::Listener,

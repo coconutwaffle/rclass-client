@@ -14,7 +14,7 @@
 
 /// @class SioRequester
 /// @brief socket.io-client-cpp를 감싸서 요청/응답, 이벤트 등록, 재연결을 쉽게 지원하는 유틸 클래스
-class EXPORT_CLASS_API SioRequester {
+class EXPORT_API SioRequester {
 public:
     using CloseCallback = std::function<void(sio::client::close_reason)>;
 
