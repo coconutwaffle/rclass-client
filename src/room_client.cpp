@@ -257,11 +257,12 @@ void RoomClient::stopProducing(const std::string& producerId) {
     }
 }
 
-RoomClient::ConsumeResult RoomClient::consume(const std::string& producerId,
+mediasoupclient::Consumer* RoomClient::consume(const std::string& producerId,
                                               const std::string& kind, int timeoutMs) {
     if (!recvTransport) throw std::runtime_error("Recv transport not initialized");
 
     json params = {
+        {"transportId", recvTransport->GetId()},
         {"producerId", producerId},
         {"rtpCapabilities", device->GetRtpCapabilities()}
     };
@@ -278,11 +279,12 @@ RoomClient::ConsumeResult RoomClient::consume(const std::string& producerId,
     if (!consumer) {
         throw std::runtime_error("Failed to create consumer");
     }
+    
+    auto consumerId = consumer->GetId();
+    consumers[consumerId] = std::unique_ptr<Consumer>(consumer);
+    requester->request("resume_consumer", json{{"consumerId", consumerId}}, timeoutMs).get();
 
-    consumers[consumer->GetId()] = std::unique_ptr<Consumer>(consumer);
-    requester->request("resume_consumer", json{{"consumerId", consumer->GetId()}}, timeoutMs).get();
-
-    return ConsumeResult{ consumer->GetId(), json{{"note", "TODO: MediaStream placeholder"}} };
+    return consumer;
 }
 
 void RoomClient::closeConsumer(const std::string& id) {

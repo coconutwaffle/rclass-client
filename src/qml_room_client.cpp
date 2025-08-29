@@ -18,7 +18,9 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
     connect(worker_, &RoomWorker::groupEdited, this, &QmlRoomClient::groupEdited);
     connect(worker_, &RoomWorker::groupDeleted, this, &QmlRoomClient::groupDeleted);
     connect(worker_, &RoomWorker::produced, this, &QmlRoomClient::produced);
-    connect(worker_, &RoomWorker::consumed, this, &QmlRoomClient::consumed);
+    connect(worker_, &RoomWorker::videoTrackReady, this, [this](QString producerId, QString consumerId, void* trackPtr){
+        Q_EMIT consumed(producerId, consumerId, reinterpret_cast<qint64>(trackPtr));
+    });
     connect(worker_, &RoomWorker::chatSent, this, &QmlRoomClient::chatSent);
     connect(worker_, &RoomWorker::chatHist, this, &QmlRoomClient::chatHist);
     connect(worker_, &RoomWorker::onlineUsersGot, this, &QmlRoomClient::onlineUsersGot);

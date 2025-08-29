@@ -79,12 +79,7 @@ public:
     std::string startProducing(rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> track, int timeoutMs = 8000);
     void stopProducing(const std::string& producerId);
 
-    struct ConsumeResult {
-        std::string consumerId;
-        json placeholderStream;
-    };
-
-    ConsumeResult consume(const std::string& producerId, const std::string& kind, int timeoutMs = 8000);
+    mediasoupclient::Consumer* consume(const std::string& producerId, const std::string& kind, int timeoutMs = 8000);
     void closeConsumer(const std::string& id);
     void leave(int timeoutMs = 8000);
 

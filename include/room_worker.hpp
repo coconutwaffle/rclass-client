@@ -7,6 +7,10 @@
 #include "room_client.hpp"        // 기존 RoomClient
 #include "LocalTrackManager.hpp"  // 로컬 트랙(선택)
 
+namespace webrtc {
+    class MediaStreamTrackInterface;
+}
+
 class RoomWorker : public QObject {
     Q_OBJECT
 public:
@@ -44,7 +48,11 @@ Q_SIGNALS:
     void groupDeleted(int groupId);
 
     void produced(QString producerId);
-    void consumed(QString consumerId, QObject* renderer); // renderer는 QObject*(VideoTrackRenderer*)
+    // Note: This signal is being replaced by videoTrackReady for clarity
+    // void consumed(QString consumerId, QObject* renderer); 
+
+    // A raw track pointer is sent from worker thread to main thread.
+    void videoTrackReady(QString producerId, QString consumerId, void* track);
 
     void chatSent(QJsonObject result);
     void chatHist(QJsonArray result);

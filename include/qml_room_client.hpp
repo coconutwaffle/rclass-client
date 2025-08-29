@@ -6,6 +6,9 @@
 #include <objbase.h>
 
 class RoomWorker;
+namespace webrtc {
+    class MediaStreamTrackInterface;
+}
 
 class MtaThread : public QThread {
   Q_OBJECT
@@ -67,7 +70,7 @@ Q_SIGNALS:
     void groupDeleted(int groupId);
 
     void produced(QString producerId);
-    void consumed(QString consumerId, QObject* renderer);
+    void consumed(QString producerId, QString consumerId, qint64 trackPtr); // Use qint64 for pointer
     void chatSent(QJsonObject result);
     void chatHist(QJsonArray result);
     void groupsGot(QJsonArray groups);

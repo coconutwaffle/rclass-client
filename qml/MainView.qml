@@ -1,7 +1,7 @@
-import QtQuick 2.15
-import QtQuick.Controls 2.15
-import QtQuick.Layouts 1.15
-import Coconut 1.0
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Coconut
 
 Rectangle {
     property int preferredWidth: 1280
@@ -10,6 +10,11 @@ Rectangle {
     width: preferredWidth
     height: preferredHeight
     color: "#e0e0e0"
+
+    Component {
+        id: rendererComponent
+        VideoTrackRenderer {}
+    }
 
     RowLayout {
         anchors.fill: parent
@@ -23,13 +28,25 @@ Rectangle {
             cellHeight: 190
             model: ListModel { id: mediaModel }
 
-            delegate: MediaView {
+            delegate: Item {
                 width: 200
                 height: 180
-                groupId: model.groupId
-                userId: model.userId
-                videoId: model.videoId
-                audioId: model.audioId
+
+                MediaView {
+                    id: mediaView
+                    anchors.fill: parent
+                    groupId: model.groupId
+                    userId: model.userId
+                    videoId: model.videoId
+                    audioId: model.audioId
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: {
+                        RoomClient.consumeVideo(model.videoId)
+                    }
+                }
             }
         }
 
@@ -41,6 +58,23 @@ Rectangle {
 
     Connections {
         target: RoomClient
+
+        function onConsumed(producerId, consumerId, trackPtr) {
+            if (trackPtr === 0) return; // Null pointer check
+
+            for (var i = 0; i < mediaModel.count; i++) {
+                if (mediaModel.get(i).videoId === producerId) {
+                    var delegateItem = mediaGrid.itemAtIndex(i);
+                    if (delegateItem) {
+                        var renderer = rendererComponent.createObject(delegateItem);
+                        renderer.attachTrackFromPointer(trackPtr);
+                        delegateItem.children[0].videoSource = renderer; // children[0] is the MediaView
+                    }
+                    return;
+                }
+            }
+        }
+
         function onGroupsChanged() {
             mediaModel.clear();
             var groups = RoomClient.groups;

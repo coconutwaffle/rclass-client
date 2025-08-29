@@ -146,8 +146,17 @@ void RoomWorker::consumeVideo(QString producerId, QString kind, int timeoutMs)
 {
     try
     {
-        auto r = core_->consume(producerId.toStdString(), kind.toStdString(), timeoutMs);
-        // TODO: thread worker 문제
+        auto consumer = core_->consume(producerId.toStdString(), kind.toStdString(), timeoutMs);
+        if (consumer) {
+            auto track = consumer->GetTrack();
+            if (!track) {
+                Q_EMIT errorOccurred("Consumer has no track");
+                return;
+            }
+            Q_EMIT videoTrackReady(producerId, QString::fromStdString(consumer->GetId()), static_cast<void*>(track));
+        } else {
+            Q_EMIT errorOccurred("Failed to create consumer");
+        }
     }
     catch (const std::exception &e)
     {

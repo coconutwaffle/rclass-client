@@ -5,6 +5,8 @@
 #include <QVideoSink>
 #include <QVideoFrame>
 #include <QMutex>
+#include <QMetaObject> // For invokeMethod
+#include "log.hpp"
 
 // control raw sink
 #include "raw_frame.hpp"
@@ -18,6 +20,8 @@
 class VideoTrackRenderer : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(QVideoSink* videoSink READ videoSink WRITE setVideoSink NOTIFY videoSinkChanged)
+
 public:
     explicit VideoTrackRenderer(webrtc::VideoTrackInterface *track = nullptr,
                                 QObject *parent = nullptr)
@@ -56,7 +60,8 @@ public:
 
             QImage img(v.data, v.w, v.h, v.stride, QImage::Format_ARGB32);
             QVideoFrame frame(img);
-            sinkCopy->setVideoFrame(frame);
+            if(sinkCopy)
+                sinkCopy->setVideoFrame(frame);
         };
 
         raw_ = std::make_unique<rclass::RawVideoSink>(std::move(req), std::move(on));
@@ -66,10 +71,18 @@ public:
 
     ~VideoTrackRenderer() override { detachTrack(); }
 
-    Q_INVOKABLE void setVideoSink(QVideoSink *sink)
+    QVideoSink* videoSink() {
+        QMutexLocker lk(&mx_);
+        return sink_;
+    }
+
+    void setVideoSink(QVideoSink *sink)
     {
         QMutexLocker lk(&mx_);
+        if (sink_ == sink)
+            return;
         sink_ = sink;
+        Q_EMIT videoSinkChanged();
     }
 
     Q_INVOKABLE void attachTrack(webrtc::VideoTrackInterface *track)
@@ -87,6 +100,12 @@ public:
         }
     }
 
+    Q_INVOKABLE void attachTrackFromPointer(qint64 trackPtr)
+    {
+        auto* track = reinterpret_cast<webrtc::VideoTrackInterface*>(trackPtr);
+        attachTrack(track);
+    }
+
     Q_INVOKABLE void detachTrack()
     {
         QMutexLocker lk(&mx_);
@@ -99,6 +118,7 @@ public:
 
 Q_SIGNALS:
     void firstFrameArrived();
+    void videoSinkChanged();
 
 private:
     QMutex mx_;

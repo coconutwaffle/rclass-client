@@ -1,6 +1,7 @@
-import QtQuick 2.15
-import QtQuick.Controls 2.15
-import QtQuick.Layouts 1.15
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtMultimedia
 
 Rectangle {
     id: root
@@ -14,6 +15,7 @@ Rectangle {
     property string userId: ""
     property string videoId: ""
     property string audioId: ""
+    property var videoSource: null
 
     ColumnLayout {
         anchors.fill: parent
@@ -44,15 +46,39 @@ Rectangle {
             elide: Text.ElideRight
             Layout.fillWidth: true
         }
-        Rectangle {
+        Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: "#333"
-            // 추후 VideoOutput 컴포넌트가 위치할 곳
-            Text {
-                anchors.centerIn: parent
-                text: "Video Stream"
-                color: "white"
+
+            VideoOutput {
+                id: videoOutput
+                anchors.fill: parent
+                visible: root.videoSource != null
+                
+                Component.onCompleted: {
+                    if (root.videoSource) {
+                        root.videoSource.videoSink = videoOutput.videoSink
+                    }
+                }
+                Connections {
+                    target: root
+                    function onVideoSourceChanged() {
+                        if (root.videoSource) {
+                            root.videoSource.videoSink = videoOutput.videoSink
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                color: "#333"
+                visible: root.videoSource == null
+                Text {
+                    anchors.centerIn: parent
+                    text: "Video Stream"
+                    color: "white"
+                }
             }
         }
     }

@@ -117,17 +117,17 @@ target_link_libraries(api_test
 )
 
 # C API export
-add_library(romm_client_api SHARED
-    src/export_c_api.cpp
-)
-target_link_libraries(romm_client_api
-    PRIVATE
-    MyMediasoupAPI
-)
+# add_library(romm_client_api SHARED
+#     src/export_c_api.cpp
+# )
+# target_link_libraries(romm_client_api
+#     PRIVATE
+#     MyMediasoupAPI
+# )
 
 #QT UI qt will use MyMediasoupAPI
 find_package(Qt6 REQUIRED COMPONENTS 
-  Core Gui Qml Quick 
+  Core Gui Qml Quick
   QuickControls2 Concurrent 
   Multimedia
 )
@@ -141,7 +141,6 @@ qt_add_executable(main
   MANUAL_FINALIZATION
   src/main.cpp
   qml/resources.qrc
-  src/main.cpp
   src/qml_room_client.cpp
   src/room_worker.cpp
   include/qml_room_client.hpp
