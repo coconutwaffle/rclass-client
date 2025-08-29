@@ -1,7 +1,9 @@
 #include "qml_room_client.hpp"
 #include "room_worker.hpp"
+#include "video_track_renderer.hpp"
 #include <QThread>
 #include <QMetaObject>
+#include <api/media_stream_interface.h>
 
 QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
     
@@ -21,6 +23,17 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
     connect(worker_, &RoomWorker::videoTrackReady, this, [this](QString producerId, QString consumerId, void* trackPtr){
         Q_EMIT consumed(producerId, consumerId, reinterpret_cast<qint64>(trackPtr));
     });
+    connect(worker_, &RoomWorker::localVideoReady, this, [this](void* trackPtr){
+        Q_EMIT localVideoReady(reinterpret_cast<qint64>(trackPtr));
+    });
+    connect(worker_, &RoomWorker::devicesRefreshed, this, [this](QVariantList videoDevices, QVariantList audioDevices){
+        videoDevices_ = videoDevices;
+        audioDevices_ = audioDevices;
+        Q_EMIT videoDevicesChanged();
+        Q_EMIT audioDevicesChanged();
+    });
+    connect(worker_, &RoomWorker::publishingStarted, this, [this]{ setPublishing(true); });
+    connect(worker_, &RoomWorker::publishingStopped, this, [this]{ setPublishing(false); });
     connect(worker_, &RoomWorker::chatSent, this, &QmlRoomClient::chatSent);
     connect(worker_, &RoomWorker::chatHist, this, &QmlRoomClient::chatHist);
     connect(worker_, &RoomWorker::onlineUsersGot, this, &QmlRoomClient::onlineUsersGot);
@@ -111,4 +124,27 @@ void QmlRoomClient::refreshGroups() {
 }
 void QmlRoomClient::refreshOnline() {
     QMetaObject::invokeMethod(worker_, "getOnlineUsers", Qt::QueuedConnection, Q_ARG(int, 8000));
+}
+
+void QmlRoomClient::refreshDevices() {
+    QMetaObject::invokeMethod(worker_, "refreshDevices", Qt::QueuedConnection);
+}
+
+void QmlRoomClient::startPublishing(const QVariantMap& videoDevice, const QVariantMap& audioDevice) {
+    int videoIndex = videoDevice.value("index", -1).toInt();
+    bool isOpencv = videoDevice.value("isOpencv", false).toBool();
+    int audioIndex = audioDevice.value("index", -1).toInt();
+    QMetaObject::invokeMethod(worker_, "startPublishing", Qt::QueuedConnection,
+                              Q_ARG(int, videoIndex), Q_ARG(bool, isOpencv), Q_ARG(int, audioIndex));
+}
+
+void QmlRoomClient::stopPublishing() {
+    QMetaObject::invokeMethod(worker_, "stopPublishing", Qt::QueuedConnection);
+}
+
+void QmlRoomClient::setPublishing(bool publishing) {
+    if (publishing_ == publishing)
+        return;
+    publishing_ = publishing;
+    Q_EMIT publishingChanged();
 }

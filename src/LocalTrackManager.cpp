@@ -313,18 +313,33 @@ rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> LocalTrackManager::GetTrac
   return nullptr;
 }
 
-std::vector<std::string> LocalTrackManager::ListDevices(TrackType t)
+std::vector<DeviceInfo> LocalTrackManager::getVideoDevices(VideoDeviceType type)
 {
-  if (t == TrackType::Audio)
-      return ListAudioDevices();
-  else if (t == TrackType::Video)
-      return ListVideoDevices();
-  else if (t == TrackType::VideoOpenCV)
-      return ListOpenCvVideoDevices();
-  else {
-      LOGE("ListDevices", "Not supported");
-      return {};
-  }
+    std::vector<DeviceInfo> devices;
+
+    if (type == VideoDeviceType::All || type == VideoDeviceType::OpenCV) {
+        // For now, let's assume one virtual OpenCV device.
+        // The ListOpenCvVideoDevices implementation was probing, which is slow.
+        devices.push_back({"OpenCV Virtual Camera", 0, true});
+    }
+
+    if (type == VideoDeviceType::All || type == VideoDeviceType::WebRTC) {
+        auto webrtc_devices = ListVideoDevices();
+        for (size_t i = 0; i < webrtc_devices.size(); ++i) {
+            devices.push_back({webrtc_devices[i], static_cast<int>(i), false});
+        }
+    }
+    return devices;
+}
+
+std::vector<DeviceInfo> LocalTrackManager::getAudioDevices()
+{
+    std::vector<DeviceInfo> devices;
+    auto audio_devices = ListAudioDevices();
+    for (size_t i = 0; i < audio_devices.size(); ++i) {
+        devices.push_back({audio_devices[i], static_cast<int>(i), false});
+    }
+    return devices;
 }
 
 // -------------------- 오디오 --------------------

@@ -252,6 +252,106 @@ void RoomWorker::getGroups(int timeoutMs)
     }
 }
 
+void RoomWorker::refreshDevices()
+{
+    QVariantList videoDevices, audioDevices;
+    auto video_list = local_->getVideoDevices();
+    for(const auto& dev : video_list) {
+        QVariantMap d;
+        d["name"] = QString::fromStdString(dev.name);
+        d["index"] = dev.index;
+        d["isOpencv"] = dev.isOpencv;
+        videoDevices.append(d);
+    }
+
+    auto audio_list = local_->getAudioDevices();
+    for(const auto& dev : audio_list) {
+        QVariantMap d;
+        d["name"] = QString::fromStdString(dev.name);
+        d["index"] = dev.index;
+        d["isOpencv"] = false; // Not applicable
+        audioDevices.append(d);
+    }
+    Q_EMIT devicesRefreshed(videoDevices, audioDevices);
+}
+
+void RoomWorker::startPublishing(int videoIndex, bool isOpencv, int audioIndex)
+{
+    try {
+        // Stop previous publishing first
+        stopPublishing();
+
+        if (videoIndex >= 0) {
+            auto type = isOpencv ? LocalTrackManager::TrackType::VideoOpenCV : LocalTrackManager::TrackType::Video;
+            localVideoTrack_ = local_->GetTrack(type, videoIndex);
+            if (localVideoTrack_) {
+                videoProducerId_ = core_->startProducing(localVideoTrack_);
+                LOGI("RoomWorker", "Video producer created: " << videoProducerId_);
+                
+                // Emit track pointer for local preview
+                Q_EMIT localVideoReady(localVideoTrack_.get());
+
+            } else {
+                LOGE("RoomWorker", "Failed to create video track");
+            }
+        }
+
+        if (audioIndex >= 0) {
+            localAudioTrack_ = local_->GetTrack(LocalTrackManager::TrackType::Audio, audioIndex);
+            if (localAudioTrack_) {
+                audioProducerId_ = core_->startProducing(localAudioTrack_);
+                LOGI("RoomWorker", "Audio producer created: " << audioProducerId_);
+            } else {
+                LOGE("RoomWorker", "Failed to create audio track");
+            }
+        }
+
+        if (!videoProducerId_.empty() || !audioProducerId_.empty()) {
+            std::string vpId = videoProducerId_.empty() ? "NULL" : videoProducerId_;
+            std::string apId = audioProducerId_.empty() ? "NULL" : audioProducerId_;
+            localGroupId_ = core_->setGroup(0, vpId, apId);
+            LOGI("RoomWorker", "Set group for publishing, new groupId: " << localGroupId_);
+            Q_EMIT publishingStarted();
+        }
+    } catch (const std::exception& e) {
+        LOGE("RoomWorker", "Exception in startPublishing: " << e.what());
+        Q_EMIT errorOccurred(QString::fromStdString(e.what()));
+        stopPublishing(); // Clean up on failure
+    }
+}
+
+void RoomWorker::stopPublishing()
+{
+    try {
+        Q_EMIT localVideoReady(nullptr); // Signal to clear local preview
+
+        if (!videoProducerId_.empty()) {
+            core_->stopProducing(videoProducerId_);
+            LOGI("RoomWorker", "Stopped video producer: " << videoProducerId_);
+            videoProducerId_.clear();
+        }
+        if (!audioProducerId_.empty()) {
+            core_->stopProducing(audioProducerId_);
+            LOGI("RoomWorker", "Stopped audio producer: " << audioProducerId_);
+            audioProducerId_.clear();
+        }
+        if (localGroupId_ > 0) {
+            core_->delGroup(localGroupId_);
+            LOGI("RoomWorker", "Deleted group: " << localGroupId_);
+            localGroupId_ = -1;
+        }
+        
+        // Explicitly release track references to release camera/mic handles
+        localVideoTrack_ = nullptr;
+        localAudioTrack_ = nullptr;
+
+        Q_EMIT publishingStopped();
+    } catch (const std::exception& e) {
+        LOGE("RoomWorker", "Exception in stopPublishing: " << e.what());
+        Q_EMIT publishingStopped(); // Ensure state is updated even on error
+    }
+}
+
 void RoomWorker::getOnlineUsers(int timeoutMs)
 {
     try

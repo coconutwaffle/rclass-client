@@ -6,5 +6,6 @@
         <file>ChatView.qml</file>
         <file>MediaView.qml</file>
         <file>MainView.qml</file>
+        <file>PublishView.qml</file>
     </qresource>
 </RCC>

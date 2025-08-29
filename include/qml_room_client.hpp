@@ -36,14 +36,25 @@ class QmlRoomClient : public QObject {
     Q_PROPERTY(QString roomId READ roomId NOTIFY roomIdChanged)
     Q_PROPERTY(QString userId READ userId NOTIFY userIdChanged)
     Q_PROPERTY(QJsonArray groups READ groups NOTIFY groupsChanged)
+    Q_PROPERTY(QVariantList videoDevices READ videoDevices NOTIFY videoDevicesChanged)
+    Q_PROPERTY(QVariantList audioDevices READ audioDevices NOTIFY audioDevicesChanged)
+    Q_PROPERTY(bool publishing READ publishing NOTIFY publishingChanged)
 public:
     explicit QmlRoomClient(QObject* parent=nullptr);
     ~QmlRoomClient();
 
     Q_INVOKABLE void join(const QString& roomId, const QString& userId);
     Q_INVOKABLE void leave();
+
+    // Publishing
+    Q_INVOKABLE void refreshDevices();
+    Q_INVOKABLE void startPublishing(const QVariantMap& videoDevice, const QVariantMap& audioDevice);
+    Q_INVOKABLE void stopPublishing();
+    // Legacy methods, keep for now to avoid breaking cpp implementation
     Q_INVOKABLE void startLocalVideo(int deviceIndex);
     Q_INVOKABLE void stopProducing(const QString& producerId);
+
+    // Consuming
     Q_INVOKABLE void consumeVideo(const QString& producerId, const QString& kind="video");
     Q_INVOKABLE void closeConsumer(const QString& consumerId);
 
@@ -55,6 +66,9 @@ public:
     QString roomId() const { return roomId_; }
     QString userId() const { return userId_; }
     QJsonArray groups() const { return groups_; }
+    QVariantList videoDevices() const { return videoDevices_; }
+    QVariantList audioDevices() const { return audioDevices_; }
+    bool publishing() const { return publishing_; }
 
 Q_SIGNALS:
     void chatHistory(int startSeq, int endSeq);
@@ -62,6 +76,9 @@ Q_SIGNALS:
     void roomIdChanged();
     void userIdChanged();
     void groupsChanged();
+    void videoDevicesChanged();
+    void audioDevicesChanged();
+    void publishingChanged();
 
     void transportStateChanged(QString kind, QString state);
     void chatReceived(QJsonObject message);
@@ -71,6 +88,7 @@ Q_SIGNALS:
 
     void produced(QString producerId);
     void consumed(QString producerId, QString consumerId, qint64 trackPtr); // Use qint64 for pointer
+    void localVideoReady(qint64 trackPtr);
     void chatSent(QJsonObject result);
     void chatHist(QJsonArray result);
     void groupsGot(QJsonArray groups);
@@ -79,10 +97,15 @@ Q_SIGNALS:
     void errorOccurred(QString message);
 
 private:
+    void setPublishing(bool publishing);
+
+private:
     RoomWorker* worker_{nullptr};
     QThread*    thread_{nullptr};
 
     bool joined_{false};
     QString roomId_, userId_;
     QJsonArray groups_;
+    QVariantList videoDevices_, audioDevices_;
+    bool publishing_ = false;
 };

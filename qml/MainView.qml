@@ -16,14 +16,16 @@ Rectangle {
         VideoTrackRenderer {}
     }
 
-    RowLayout {
+    SplitView {
+        orientation: Qt.Horizontal
         anchors.fill: parent
-        spacing: 10
 
         GridView {
             id: mediaGrid
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+            // Use attached properties for SplitView
+            SplitView.fillWidth: true
+            SplitView.fillHeight: true
+            
             cellWidth: 210
             cellHeight: 190
             model: ListModel { id: mediaModel }
@@ -33,7 +35,6 @@ Rectangle {
                 height: 180
 
                 MediaView {
-                    id: mediaView
                     anchors.fill: parent
                     groupId: model.groupId
                     userId: model.userId
@@ -43,18 +44,28 @@ Rectangle {
 
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: {
-                        RoomClient.consumeVideo(model.videoId)
-                    }
+                    onClicked: RoomClient.consumeVideo(model.videoId)
                 }
             }
         }
 
-        ChatView {
-            Layout.preferredWidth: 400
-            Layout.fillHeight: true
+        ColumnLayout {
+            // Use attached properties for SplitView
+            SplitView.preferredWidth: 400
+            SplitView.maximumWidth: 600
+            SplitView.fillHeight: true
+
+            PublishView {
+                Layout.fillWidth: true
+            }
+
+            ChatView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+            }
         }
     }
+
 
     Connections {
         target: RoomClient

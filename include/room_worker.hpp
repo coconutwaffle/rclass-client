@@ -6,6 +6,7 @@
 #include <memory>
 #include "room_client.hpp"        // 기존 RoomClient
 #include "LocalTrackManager.hpp"  // 로컬 트랙(선택)
+#include "video_track_renderer.hpp"
 
 namespace webrtc {
     class MediaStreamTrackInterface;
@@ -20,6 +21,11 @@ public Q_SLOTS:
     void dystroy();
     void join(QString roomId, QString userId, int timeoutMs = 8000);
     void leave(int timeoutMs = 8000);
+
+    // 미디어 장치 및 발행
+    void refreshDevices();
+    void startPublishing(int videoIndex, bool isOpencv, int audioIndex);
+    void stopPublishing();
 
     // 로컬 트랙 → 프로듀싱
     void startLocalVideo(int deviceIndex, int timeoutMs = 8000);
@@ -58,6 +64,10 @@ Q_SIGNALS:
     void chatHist(QJsonArray result);
     void groupsGot(QJsonArray groups);
     void onlineUsersGot(QJsonArray users);
+    void devicesRefreshed(QVariantList videoDevices, QVariantList audioDevices);
+    void publishingStarted();
+    void publishingStopped();
+    void localVideoReady(void* track);
 
     void errorOccurred(QString message);
 
@@ -65,4 +75,9 @@ private:
     std::unique_ptr<RoomClient> core_{nullptr};
     std::unique_ptr<LocalTrackManager> local_{nullptr}; // 선택
     QString roomId_, userId_, baseUrl_;
+    // For publishing
+    std::string videoProducerId_, audioProducerId_;
+    int localGroupId_ = -1;
+    rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> localVideoTrack_;
+    rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> localAudioTrack_;
 };

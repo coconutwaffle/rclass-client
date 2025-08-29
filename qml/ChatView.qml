@@ -25,12 +25,9 @@ Rectangle {
                 color: model.userId === RoomClient.userId ? "#e0f0ff" : "#f0f0f0"
                 radius: 5
                 
-                Column {
+                ColumnLayout {
                     id: content
-                    spacing: 2
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.margins: 5
+                    width: parent.width
 
                     Text {
                         text: model.userId
@@ -41,6 +38,7 @@ Rectangle {
                         text: model.message
                         wrapMode: Text.WordWrap
                         color: "#555"
+                        Layout.fillWidth: true
                     }
                 }
             }

@@ -14,6 +14,12 @@
 #include <export_api.hpp>
 #include <opencv2/opencv.hpp>
 
+struct DeviceInfo {
+    std::string name;
+    int index;
+    bool isOpencv;
+};
+
 class EXPORT_API LocalTrackManager {
 public:
     enum class TrackType {
@@ -22,10 +28,17 @@ public:
         VideoOpenCV
     };
 
+    enum class VideoDeviceType {
+        All,
+        OpenCV,
+        WebRTC
+    };
+
     LocalTrackManager();
 
     // 디바이스 목록 출력
-    std::vector<std::string> ListDevices(TrackType t);
+    std::vector<DeviceInfo> getVideoDevices(VideoDeviceType type = VideoDeviceType::All);
+    std::vector<DeviceInfo> getAudioDevices();
 
     void test_cv();
     void test_cv_camera();
