@@ -58,8 +58,10 @@ Q_SIGNALS:
     void userIdChanged();
 
     void transportStateChanged(QString kind, QString state);
-    void groupsUpdated(QJsonArray groups);
     void chatReceived(QJsonObject message);
+    void groupCreated(QJsonObject groupData);
+    void groupEdited(QJsonObject groupData);
+    void groupDeleted(int groupId);
 
     void produced(QString producerId);
     void consumed(QString consumerId, QObject* renderer);

@@ -244,19 +244,35 @@ int main(int argc, char **argv)
         {
             LOGI("EVENT", "Disconnected: " + reason);
         };
-        auto onGroupsUpdated = [](const json &groups)
-        {
-            PRINT_JSON("Groups updated", groups);
-        };
         auto onTransportState = [](const std::string &kind, const std::string &state)
         {
             LOGI("TRANSPORT", kind + " -> " + state);
         };
-        auto onChatRecv = [](const json &msg)
+        auto onChatRecv = [](const RoomClient::ChatMessage& msg)
         {
-            PRINT_JSON("Chat message received", msg);
+            std::cout << "[EVENT] Chat received from " << msg.from << ": " << msg.msg << std::endl;
         };
-        RoomClient client(serverUrl, 5000, onClose, onGroupsUpdated, onChatRecv, onTransportState);
+        auto onGroupCreate = [](const RoomClient::GroupUpdateData& data)
+        {
+            std::cout << "[EVENT] Group created: " << data.groupId << std::endl;
+        };
+        auto onGroupEdit = [](const RoomClient::GroupUpdateData& data)
+        {
+            std::cout << "[EVENT] Group edited: " << data.groupId << std::endl;
+        };
+        auto onGroupDelete = [](int groupId)
+        {
+            std::cout << "[EVENT] Group deleted: " << groupId << std::endl;
+        };
+
+        RoomClient::Callbacks cbs;
+        cbs.onClose = onClose;
+        cbs.onChatRecved = onChatRecv;
+        cbs.onTransportState = onTransportState;
+        cbs.onGroupCreate = onGroupCreate;
+        cbs.onGroupEdit = onGroupEdit;
+        cbs.onGroupDelete = onGroupDelete;
+        RoomClient client(serverUrl, 5000, cbs);
         // --- 룸 조인 ---
         LOGI("JOIN", "Joining room...");
         client.join(roomId, userId);

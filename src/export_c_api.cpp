@@ -15,8 +15,8 @@ struct RoomClient_Handle__ {
     rc_transport_state_cb transport_cb = nullptr;
     void* transport_cb_user = nullptr;
 
-    rc_groups_updated_cb groups_cb = nullptr;
-    void* groups_cb_user = nullptr;
+    // rc_groups_updated_cb groups_cb = nullptr;
+    // void* groups_cb_user = nullptr;
 
     rc_chat_recv_cb chat_cb = nullptr;
     void* chat_cb_user = nullptr;
@@ -204,38 +204,32 @@ EXPORT_C_API RoomClientHandle rc_create(const char* base_url,
         auto h = new RoomClient_Handle__();
 
         // C 콜백과 연결되는 래핑 콜백 생성
-        RoomClient::CloseCallback close_cb = nullptr; // 필요 시 확장
-
-        RoomClient::onCallback groups_cb_cpp =
-            [h](const RoomClient::json& groups) {
-                if (h->groups_cb) {
-                    const std::string dumped = groups.dump();
-                    h->groups_cb(dumped.c_str(), h->groups_cb_user);
-                }
-            };
-
-        RoomClient::onCallback chat_recv_cpp =
-            [h](const RoomClient::json& chat) {
-                if (h->chat_cb) {
-                    const std::string dumped = chat.dump();
-                    h->chat_cb(dumped.c_str(), h->chat_cb_user);
-                }
-            };
-
-        RoomClient::TransportCallback transport_cb_cpp =
-            [h](const RoomClient::TransportKind& kind, const std::string& state) {
-                if (h->transport_cb) {
-                    h->transport_cb(kind.c_str(), state.c_str(), h->transport_cb_user);
-                }
-            };
+        RoomClient::Callbacks cbs;
+        // cbs.onGroupsUpdated = [h](const std::vector<RoomClient::GroupInfo>& groups) {
+        //     if (h->groups_cb) {
+        //         RoomClient::json j = groups;
+        //         const std::string dumped = j.dump();
+        //         h->groups_cb(dumped.c_str(), h->groups_cb_user);
+        //     }
+        // };
+        cbs.onChatRecved = [h](const RoomClient::ChatMessage& msg) {
+            if (h->chat_cb) {
+                RoomClient::json j = msg;
+                const std::string dumped = j.dump();
+                h->chat_cb(dumped.c_str(), h->chat_cb_user);
+            }
+        };
+        cbs.onTransportState = [h](const RoomClient::TransportKind& kind, const std::string& state) {
+            if (h->transport_cb) {
+                h->transport_cb(kind.c_str(), state.c_str(), h->transport_cb_user);
+            }
+        };
+        // onClose 콜백은 현재 C API에 노출되어 있지 않으므로 비워둡니다.
 
         h->impl = std::make_unique<RoomClient>(
             to_string_safe(base_url),
             connectTimeoutMs,
-            close_cb,
-            groups_cb_cpp,
-            chat_recv_cpp,
-            transport_cb_cpp
+            cbs
         );
         return h;
     } catch (...) {
@@ -247,7 +241,7 @@ EXPORT_C_API void rc_destroy(RoomClientHandle h) {
     if (!h) return;
     // 우선 콜백 제거
     h->transport_cb = nullptr;
-    h->groups_cb = nullptr;
+    // h->groups_cb = nullptr;
     h->chat_cb = nullptr;
 
     h->impl.reset();
@@ -448,13 +442,13 @@ EXPORT_C_API void rc_set_transport_state_cb(RoomClientHandle h,
     h->transport_cb_user = user;
 }
 
-EXPORT_C_API void rc_set_groups_updated_cb(RoomClientHandle h,
-                                           rc_groups_updated_cb cb,
-                                           void* user) {
-    if (!h) return;
-    h->groups_cb = cb;
-    h->groups_cb_user = user;
-}
+// EXPORT_C_API void rc_set_groups_updated_cb(RoomClientHandle h,
+//                                            rc_groups_updated_cb cb,
+//                                            void* user) {
+//     if (!h) return;
+//     h->groups_cb = cb;
+//     h->groups_cb_user = user;
+// }
 
 EXPORT_C_API void rc_set_chat_recv_cb(RoomClientHandle h,
                                       rc_chat_recv_cb cb,

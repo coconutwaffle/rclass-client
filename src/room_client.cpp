@@ -36,9 +36,9 @@ void RoomClient::OnConnectionStateChange(Transport* transport, const std::string
     LOGI("RoomClient", ss.str());
 
     if (transport == sendTransport.get()) {
-        onTransportState("send", connectionState);
+        callbacks_.onTransportState("send", connectionState);
     } else if (transport == recvTransport.get()) {
-        onTransportState("recv", connectionState);
+        callbacks_.onTransportState("recv", connectionState);
     }
 }
 
@@ -98,41 +98,62 @@ void RoomClient::OnTransportClose(Consumer* consumer) {
 
 RoomClient::RoomClient(const std::string& base_url,
                        int connectTimeoutMs,
-                       CloseCallback close_cb,
-                       onCallback update_group,
-                       onCallback chat_recv,
-                       TransportCallback transport_cb)
+                       const Callbacks& callbacks)
 {
-    if (update_group)    onGroupsUpdated  = std::move(update_group);
-    if (transport_cb) onTransportState = std::move(transport_cb);
-    if (chat_recv) onChactRecved = std::move(chat_recv);
+    // nullptr 콜백을 기본 no-op 함수로 교체
+    callbacks_.onChatRecved = callbacks.onChatRecved ? callbacks.onChatRecved : [](const ChatMessage&){};
+    callbacks_.onTransportState = callbacks.onTransportState ? callbacks.onTransportState : [](const TransportKind&, const std::string&){};
+    callbacks_.onClose = callbacks.onClose ? callbacks.onClose : [](sio::client::close_reason const&){};
+    callbacks_.onGroupCreate = callbacks.onGroupCreate ? callbacks.onGroupCreate : [](const GroupUpdateData&){};
+    callbacks_.onGroupEdit = callbacks.onGroupEdit ? callbacks.onGroupEdit : [](const GroupUpdateData&){};
+    callbacks_.onGroupDelete = callbacks.onGroupDelete ? callbacks.onGroupDelete : [](int){};
+
     bool expected = true;
-    if(need_init.compare_exchange_strong(expected, false))
+    if (need_init.compare_exchange_strong(expected, false))
     {
         Initialize();
     }
     requester = std::make_unique<SioRequester>(base_url, connectTimeoutMs,
-        [this, close_cb](sio::client::close_reason const& reason) {
+        [this](sio::client::close_reason const& reason) {
             try {
-                if (close_cb) close_cb(reason);
+                if (callbacks_.onClose) callbacks_.onClose(reason);
             } catch (...) {}
         });
 
-    requester->on("update_groups",
+    requester->on("update_group_one",
         [this](const json& j) {
             try {
-                if(this->onGroupsUpdated)
-                    this->onGroupsUpdated(j);
+                std::string mode = j.value("mode", "");
+                int groupId = j.value("group_id", -1);
+
+                if (mode == "create" || mode == "edit") {
+                    const auto& dataJson = j.at("data");
+                    GroupUpdateData data = dataJson.get<GroupUpdateData>();
+
+                    if (mode == "create" && callbacks_.onGroupCreate) {
+                        callbacks_.onGroupCreate(data);
+                    } else if (mode == "edit" && callbacks_.onGroupEdit) {
+                        callbacks_.onGroupEdit(data);
+                    }
+                } else if (mode == "delete" && callbacks_.onGroupDelete) {
+                    callbacks_.onGroupDelete(groupId);
+                }
             }
-            catch (...) {}
+            catch (const std::exception& e) {
+                LOGE("RoomClient", "Error parsing update_group_one: " << e.what());
+            }
         });
-    requester->on("chat_message", 
-        [this, chat_recv](const json& j) {
-            try { 
-                if(this->onChactRecved) 
-                    this->onChactRecved(j);
+
+    requester->on("chat_message",
+        [this](const json& j) {
+            try {
+                ChatMessage msg = j.get<ChatMessage>();
+                if (this->callbacks_.onChatRecved)
+                    this->callbacks_.onChatRecved(msg);
             }
-            catch (...) {}
+            catch (const std::exception& e) {
+                LOGE("RoomClient", "Error parsing chat message: " << e.what());
+            }
         });
 }
 
@@ -165,8 +186,8 @@ void RoomClient::join(const std::string& roomId, const std::string& userId, int 
 
     createTransports(timeoutMs);
 
-    json groups = getGroups(timeoutMs);
-    onGroupsUpdated(groups);
+    // 초기 그룹 목록은 필요 시 getGroups()를 통해 별도 조회
+    // json groupsJson = getGroups(timeoutMs);
 }
 
 std::string RoomClient::startProducing(rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> track, int timeoutMs)

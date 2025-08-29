@@ -4,8 +4,11 @@ import QtQuick.Layouts 1.15
 import Coconut 1.0
 
 Rectangle {
-    width: 300
-    height: 200
+    property int preferredWidth: 400
+    property int preferredHeight: 300
+
+    width: preferredWidth
+    height: preferredHeight
     color: "#f0f0f0"
 
     ColumnLayout {

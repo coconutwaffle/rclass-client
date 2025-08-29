@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/">
         <file>main.qml</file>
+        <file>AppView.qml</file>
         <file>LoginView.qml</file>
         <file>ChatView.qml</file>
         <file>MediaView.qml</file>

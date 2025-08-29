@@ -13,12 +13,15 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
 
     // Worker → QML 리레이
     connect(worker_, &RoomWorker::transportStateChanged, this, &QmlRoomClient::transportStateChanged);
-    connect(worker_, &RoomWorker::groupsUpdated, this, &QmlRoomClient::groupsUpdated);
     connect(worker_, &RoomWorker::chatReceived, this, &QmlRoomClient::chatReceived);
+    connect(worker_, &RoomWorker::groupCreated, this, &QmlRoomClient::groupCreated);
+    connect(worker_, &RoomWorker::groupEdited, this, &QmlRoomClient::groupEdited);
+    connect(worker_, &RoomWorker::groupDeleted, this, &QmlRoomClient::groupDeleted);
     connect(worker_, &RoomWorker::produced, this, &QmlRoomClient::produced);
     connect(worker_, &RoomWorker::consumed, this, &QmlRoomClient::consumed);
     connect(worker_, &RoomWorker::chatSent, this, &QmlRoomClient::chatSent);
     connect(worker_, &RoomWorker::chatHist, this, &QmlRoomClient::chatHist);
+    connect(worker_, &RoomWorker::groupsGot, this, &QmlRoomClient::groupsGot);
     connect(worker_, &RoomWorker::onlineUsersGot, this, &QmlRoomClient::onlineUsersGot);
     connect(worker_, &RoomWorker::errorOccurred, this, &QmlRoomClient::errorOccurred);
 

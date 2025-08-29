@@ -4,8 +4,11 @@ import QtQuick.Layouts 1.15
 import Coconut 1.0
 
 Rectangle {
-    width: 1024
-    height: 768
+    property int preferredWidth: 1280
+    property int preferredHeight: 720
+
+    width: preferredWidth
+    height: preferredHeight
     color: "#e0e0e0"
 
     RowLayout {

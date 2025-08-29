@@ -16,20 +16,44 @@ bool RoomWorker::initialize()
     try
     {
         // RoomClient 콜백을 Qt 시그널로 브릿지
-        core_ = std::make_unique<RoomClient>(
-            baseUrl_.toStdString(),
-            /*timeout*/ 5000,
-            /*close_cb*/ nullptr,
-            /*groups_cb*/ [this](const RoomClient::json &j)
-            {
-            auto obj = QJsonDocument::fromJson(QByteArray::fromStdString(j.dump())).array();
-            Q_EMIT groupsUpdated(obj); },
-            /*chat_recv*/ [this](const RoomClient::json &j)
-            {
-            auto obj = QJsonDocument::fromJson(QByteArray::fromStdString(j.dump())).object();
-            Q_EMIT chatReceived(obj); },
-            /*transport_cb*/ [this](const RoomClient::TransportKind &k, const std::string &s)
-            { Q_EMIT transportStateChanged(QString::fromStdString(k), QString::fromStdString(s)); });
+        RoomClient::Callbacks cbs;
+        cbs.onChatRecved = [this](const RoomClient::ChatMessage& msg)
+        {
+            QJsonObject qMsg;
+            qMsg["seq"] = msg.seq;
+            qMsg["msgId"] = QString::fromStdString(msg.msgId);
+            qMsg["msg"] = QString::fromStdString(msg.msg);
+            qMsg["mode"] = QString::fromStdString(msg.mode);
+            qMsg["from"] = QString::fromStdString(msg.from);
+            qMsg["send_to"] = QJsonDocument::fromJson(QByteArray::fromStdString(msg.send_to.dump())).array();
+            Q_EMIT chatReceived(qMsg);
+        };
+        cbs.onTransportState = [this](const RoomClient::TransportKind &k, const std::string &s)
+        {
+            Q_EMIT transportStateChanged(QString::fromStdString(k), QString::fromStdString(s));
+        };
+        cbs.onGroupCreate = [this](const RoomClient::GroupUpdateData& data)
+        {
+            QJsonObject qData;
+            qData["groupId"] = data.groupId;
+            qData["video_id"] = QString::fromStdString(data.video_id);
+            qData["audio_id"] = QString::fromStdString(data.audio_id);
+            Q_EMIT groupCreated(qData);
+        };
+        cbs.onGroupEdit = [this](const RoomClient::GroupUpdateData& data)
+        {
+            QJsonObject qData;
+            qData["groupId"] = data.groupId;
+            qData["video_id"] = QString::fromStdString(data.video_id);
+            qData["audio_id"] = QString::fromStdString(data.audio_id);
+            Q_EMIT groupEdited(qData);
+        };
+        cbs.onGroupDelete = [this](int groupId)
+        {
+            Q_EMIT groupDeleted(groupId);
+        };
+
+        core_ = std::make_unique<RoomClient>(baseUrl_.toStdString(), 5000, cbs);
         local_ = std::make_unique<LocalTrackManager>();
         return true;
     }
@@ -196,7 +220,7 @@ void RoomWorker::getGroups(int timeoutMs)
     try
     {
         auto rs = core_->getGroups(timeoutMs);
-        Q_EMIT groupsUpdated(QJsonDocument::fromJson(QByteArray::fromStdString(rs.dump())).array());
+        Q_EMIT groupsGot(QJsonDocument::fromJson(QByteArray::fromStdString(rs.dump())).array());
     }
     catch (const std::exception &e)
     {
