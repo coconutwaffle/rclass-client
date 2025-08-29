@@ -40,6 +40,7 @@ public:
         int groupId;
         std::string video_id;
         std::string audio_id;
+        std::string clientId;
     };
 
     // --- 콜백 타입 정의 ---
@@ -91,7 +92,7 @@ public:
     json chatHistory(const int start_seq, const int end_seq, int timeoutMs = 8000);
     int setGroup(int groupId, const std::string &videoId, const std::string &audioId, int timeoutMs = 8000);
     int delGroup(int groupId, int timeoutMs = 8000);
-    json getGroups(int timeoutMs = 8000);
+    std::vector<GroupUpdateData> getGroups(int timeoutMs = 8000);
     json getOnlineUsers(int timeoutMs = 8000);
 
     std::future<void> OnConnect(mediasoupclient::Transport* transport, const nlohmann::json& dtlsParameters) override;
@@ -115,7 +116,10 @@ private:
     std::unordered_map<std::string, std::unique_ptr<mediasoupclient::Consumer>> consumers;
     std::unordered_set<int> localGroups;
     uint64_t fake_id_seq_ {0};
+    std::string currentRoomId;
+    std::string currentUserId;
+    std::atomic<bool> need_init{true};
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::ChatMessage, seq, msgId, msg, mode, from, send_to)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::GroupUpdateData, groupId, video_id, audio_id)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::GroupUpdateData, groupId, video_id, audio_id, clientId)

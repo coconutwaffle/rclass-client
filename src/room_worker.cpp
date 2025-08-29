@@ -38,6 +38,8 @@ bool RoomWorker::initialize()
             qData["groupId"] = data.groupId;
             qData["video_id"] = QString::fromStdString(data.video_id);
             qData["audio_id"] = QString::fromStdString(data.audio_id);
+            qData["clientId"] = QString::fromStdString(data.clientId);
+            std::cout << "onGroupCreate groupId=" << data.groupId << " video_id=" << data.video_id << " audio_id=" << data.audio_id << std::endl;
             Q_EMIT groupCreated(qData);
         };
         cbs.onGroupEdit = [this](const RoomClient::GroupUpdateData& data)
@@ -46,10 +48,13 @@ bool RoomWorker::initialize()
             qData["groupId"] = data.groupId;
             qData["video_id"] = QString::fromStdString(data.video_id);
             qData["audio_id"] = QString::fromStdString(data.audio_id);
+            qData["clientId"] = QString::fromStdString(data.clientId);
+            std::cout << "onGroupEdit groupId=" << data.groupId << " video_id=" << data.video_id << " audio_id=" << data.audio_id << std::endl;
             Q_EMIT groupEdited(qData);
         };
         cbs.onGroupDelete = [this](int groupId)
         {
+            std::cout << "onGroupDelete groupId=" << groupId << std::endl;
             Q_EMIT groupDeleted(groupId);
         };
 
@@ -219,8 +224,18 @@ void RoomWorker::getGroups(int timeoutMs)
 {
     try
     {
-        auto rs = core_->getGroups(timeoutMs);
-        Q_EMIT groupsGot(QJsonDocument::fromJson(QByteArray::fromStdString(rs.dump())).array());
+        std::vector<RoomClient::GroupUpdateData> groups = core_->getGroups(timeoutMs);
+        QJsonArray groupsArray;
+        for (const auto& group : groups) {
+            QJsonObject groupObj;
+            groupObj["groupId"] = group.groupId;
+            groupObj["video_id"] = QString::fromStdString(group.video_id);
+            groupObj["audio_id"] = QString::fromStdString(group.audio_id);
+            groupObj["clientId"] = QString::fromStdString(group.clientId);
+            groupsArray.append(groupObj);
+        }
+        LOGI("RoomWoker::getGroups emit groupsGot", groups.size());
+        Q_EMIT groupsGot(groupsArray);
     }
     catch (const std::exception &e)
     {

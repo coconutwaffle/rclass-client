@@ -32,6 +32,7 @@ class QmlRoomClient : public QObject {
     Q_PROPERTY(bool joined READ joined NOTIFY joinedChanged)
     Q_PROPERTY(QString roomId READ roomId NOTIFY roomIdChanged)
     Q_PROPERTY(QString userId READ userId NOTIFY userIdChanged)
+    Q_PROPERTY(QJsonArray groups READ groups NOTIFY groupsChanged)
 public:
     explicit QmlRoomClient(QObject* parent=nullptr);
     ~QmlRoomClient();
@@ -50,12 +51,14 @@ public:
     bool joined() const { return joined_; }
     QString roomId() const { return roomId_; }
     QString userId() const { return userId_; }
+    QJsonArray groups() const { return groups_; }
 
 Q_SIGNALS:
     void chatHistory(int startSeq, int endSeq);
     void joinedChanged();
     void roomIdChanged();
     void userIdChanged();
+    void groupsChanged();
 
     void transportStateChanged(QString kind, QString state);
     void chatReceived(QJsonObject message);
@@ -78,4 +81,5 @@ private:
 
     bool joined_{false};
     QString roomId_, userId_;
+    QJsonArray groups_;
 };

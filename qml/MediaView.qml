@@ -1,5 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
+import QtQuick.Layouts 1.15
 
 Rectangle {
     id: root
@@ -11,12 +12,13 @@ Rectangle {
 
     property string groupId: ""
     property string userId: ""
-    property string producerId: ""
+    property string videoId: ""
+    property string audioId: ""
 
-    Column {
+    ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 4
-        spacing: 4
+        anchors.margins: 2
+        spacing: 2
 
         Text {
             text: "Group: " + root.groupId
@@ -28,9 +30,23 @@ Rectangle {
             color: "white"
             font.pixelSize: 12
         }
+        Text {
+            text: "Video: " + root.videoId
+            color: "white"
+            font.pixelSize: 9
+            elide: Text.ElideRight
+            Layout.fillWidth: true
+        }
+        Text {
+            text: "Audio: " + root.audioId
+            color: "white"
+            font.pixelSize: 9
+            elide: Text.ElideRight
+            Layout.fillWidth: true
+        }
         Rectangle {
-            width: parent.width
-            height: 120
+            Layout.fillWidth: true
+            Layout.fillHeight: true
             color: "#333"
             // 추후 VideoOutput 컴포넌트가 위치할 곳
             Text {

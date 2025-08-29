@@ -410,8 +410,12 @@ EXPORT_C_API int32_t rc_get_groups(RoomClientHandle h,
                                    int32_t timeoutMs) {
     if (!h || !h->impl) return -1;
     try {
-        auto j = h->impl->getGroups(timeoutMs);
-        std::string dumped = j.dump();
+        auto groupsVec = h->impl->getGroups(timeoutMs);
+        // C++ vector를 json 객체로 변환
+        RoomClient::json j = groupsVec;
+        // 서버 응답과 동일한 {"groups": [...]} 형태로 만듭니다.
+        RoomClient::json out = {{"groups", j}};
+        std::string dumped = out.dump();
         return CopyToUserBuffer(dumped, resultJsonBuf, resultJsonBufSize);
     } catch (...) {
         return -1;

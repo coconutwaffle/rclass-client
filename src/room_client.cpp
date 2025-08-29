@@ -11,7 +11,6 @@
 ******************************************************************************/
 using namespace mediasoupclient;
 using json = nlohmann::json;
-std::atomic<bool> need_init{true};
 
 std::future<void> RoomClient::OnConnect(Transport* transport, const nlohmann::json& dtlsParameters) {
     LOGI("RoomClient", "OnConnect(transportId: " << transport->GetId() << ")");
@@ -186,6 +185,8 @@ void RoomClient::join(const std::string& roomId, const std::string& userId, int 
 
     createTransports(timeoutMs);
 
+    currentRoomId = roomId;
+    currentUserId = userId;
     // 초기 그룹 목록은 필요 시 getGroups()를 통해 별도 조회
     // json groupsJson = getGroups(timeoutMs);
 }
@@ -329,13 +330,46 @@ int RoomClient::setGroup(int groupId, const std::string &videoId, const std::str
 }
 
 int RoomClient::delGroup(int groupId, int timeoutMs) {
+    if (localGroups.find(groupId) == localGroups.end())
+        throw std::runtime_error("Group ID not managed locally");
     json data = requester->request("del_group", json{{"groupId", groupId}}, timeoutMs).get();
     localGroups.erase(groupId);
     return data.value("deletedGroupId", -1);
 }
 
-RoomClient::json RoomClient::getGroups(int timeoutMs) {
-    return requester->request("get_groups", json::object(), timeoutMs).get();
+std::vector<RoomClient::GroupUpdateData> RoomClient::getGroups(int timeoutMs) {
+    try {
+        json groupListJson = requester->request("get_groups", json::object(), timeoutMs).get();
+
+        if (!groupListJson.contains("groups")) {
+            LOGE("RoomClient", "'get_groups' response does not contain 'groups' key.");
+            return {};
+        }
+
+        const auto& groupsNode = groupListJson.at("groups");
+        if (!groupsNode.is_array()) {
+            LOGE("RoomClient", "'groups' key in 'get_groups' response is not an array.");
+            return {};
+        }
+
+        std::vector<GroupUpdateData> result;
+        // 서버가 [key, value] 쌍의 배열을 반환하므로 수동으로 파싱합니다.
+        for (const auto& item : groupsNode) {
+            // 각 항목이 [id, object] 형태의 배열인지 확인합니다.
+            if (item.is_array() && item.size() == 2 && item[1].is_object()) {
+                // 실제 그룹 데이터는 두 번째 요소입니다.
+                const auto& groupDataJson = item[1];
+                result.push_back(groupDataJson.get<GroupUpdateData>());
+            } else {
+                LOGE("RoomClient", "Skipping malformed group item in response: " << item.dump());
+            }
+        }
+        return result;
+
+    } catch (const std::exception& e) {
+        LOGE("RoomClient", "Failed to parse 'get_groups' response: " << e.what());
+        return {}; // 예외 발생 시 빈 벡터 반환
+    }
 }
 
 RoomClient::json RoomClient::getOnlineUsers(int timeoutMs) {

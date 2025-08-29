@@ -21,9 +21,38 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
     connect(worker_, &RoomWorker::consumed, this, &QmlRoomClient::consumed);
     connect(worker_, &RoomWorker::chatSent, this, &QmlRoomClient::chatSent);
     connect(worker_, &RoomWorker::chatHist, this, &QmlRoomClient::chatHist);
-    connect(worker_, &RoomWorker::groupsGot, this, &QmlRoomClient::groupsGot);
     connect(worker_, &RoomWorker::onlineUsersGot, this, &QmlRoomClient::onlineUsersGot);
     connect(worker_, &RoomWorker::errorOccurred, this, &QmlRoomClient::errorOccurred);
+
+    connect(worker_, &RoomWorker::groupsGot, this, [this](QJsonArray groups){
+        if (groups_ != groups) {
+            groups_ = groups;
+            Q_EMIT groupsChanged();
+        }
+    });
+    connect(worker_, &RoomWorker::groupCreated, this, [this](QJsonObject groupData){
+        groups_.append(groupData);
+        Q_EMIT groupsChanged();
+    });
+    connect(worker_, &RoomWorker::groupEdited, this, [this](QJsonObject groupData){
+        const int id_to_edit = groupData["groupId"].toInt();
+        for (int i = 0; i < groups_.size(); ++i) {
+            if (groups_[i].toObject()["groupId"].toInt() == id_to_edit) {
+                groups_[i] = groupData;
+                Q_EMIT groupsChanged();
+                return;
+            }
+        }
+    });
+    connect(worker_, &RoomWorker::groupDeleted, this, [this](int groupId){
+        for (int i = 0; i < groups_.size(); ++i) {
+            if (groups_[i].toObject()["groupId"].toInt() == groupId) {
+                groups_.removeAt(i);
+                Q_EMIT groupsChanged();
+                return;
+            }
+        }
+    });
 
     connect(worker_, &RoomWorker::joined, this, [this](QString r, QString u){
         joined_ = true; roomId_ = r; userId_ = u;

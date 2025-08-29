@@ -15,7 +15,6 @@ Rectangle {
         anchors.fill: parent
         spacing: 10
 
-        // Media Views Area
         GridView {
             id: mediaGrid
             Layout.fillWidth: true
@@ -29,11 +28,11 @@ Rectangle {
                 height: 180
                 groupId: model.groupId
                 userId: model.userId
-                producerId: model.producerId
+                videoId: model.videoId
+                audioId: model.audioId
             }
         }
 
-        // Chat View
         ChatView {
             Layout.preferredWidth: 400
             Layout.fillHeight: true
@@ -42,20 +41,18 @@ Rectangle {
 
     Connections {
         target: RoomClient
-        function onGroupsUpdated(groups) {
+        function onGroupsChanged() {
             mediaModel.clear();
+            var groups = RoomClient.groups;
             for (var i = 0; i < groups.length; ++i) {
                 var group = groups[i];
-                var producers = group.producers;
-                for (var j = 0; j < producers.length; ++j) {
-                    var producer = producers[j];
-                    if (producer.kind === "video") {
-                        mediaModel.append({
-                            "groupId": group.id,
-                            "userId": producer.userId,
-                            "producerId": producer.id
-                        });
-                    }
+                if (group.video_id) { // Check if video_id exists and is not empty
+                    mediaModel.append({
+                        "groupId": group.groupId,
+                        "userId": group.clientId,
+                        "videoId": group.video_id,
+                        "audioId": group.audio_id
+                    });
                 }
             }
         }
