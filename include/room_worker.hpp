@@ -27,9 +27,6 @@ public Q_SLOTS:
     void startPublishing(int videoIndex, bool isOpencv, int audioIndex);
     void stopPublishing();
 
-    // 로컬 트랙 → 프로듀싱
-    void startLocalVideo(int deviceIndex, int timeoutMs = 8000);
-    void stopProducing(QString producerId);
 
     // 원격 consume
     void consumeVideo(QString producerId, QString kind = "video", int timeoutMs = 8000);
@@ -67,7 +64,7 @@ Q_SIGNALS:
     void devicesRefreshed(QVariantList videoDevices, QVariantList audioDevices);
     void publishingStarted();
     void publishingStopped();
-    void localVideoReady(void* track);
+    void localVideotrackReady(void* track);
 
     void errorOccurred(QString message);
 

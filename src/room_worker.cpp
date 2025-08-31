@@ -106,41 +106,6 @@ void RoomWorker::leave(int timeoutMs)
     Q_EMIT left();
 }
 
-void RoomWorker::startLocalVideo(int deviceIndex, int timeoutMs)
-{
-    try
-    {
-        auto track = local_->GetTrack(LocalTrackManager::TrackType::Video, deviceIndex);
-        if (!track)
-        {
-            Q_EMIT errorOccurred("Failed to create local video track");
-            return;
-        }
-        auto id = core_->startProducing(track, timeoutMs);
-        if (id.empty())
-        {
-            Q_EMIT errorOccurred("startProducing returned empty id");
-            return;
-        }
-        Q_EMIT produced(QString::fromStdString(id));
-    }
-    catch (const std::exception &e)
-    {
-        Q_EMIT errorOccurred(QString::fromUtf8(e.what()));
-    }
-}
-
-void RoomWorker::stopProducing(QString producerId)
-{
-    try
-    {
-        core_->stopProducing(producerId.toStdString());
-    }
-    catch (const std::exception &e)
-    {
-        Q_EMIT errorOccurred(QString::fromUtf8(e.what()));
-    }
-}
 
 void RoomWorker::consumeVideo(QString producerId, QString kind, int timeoutMs)
 {
@@ -289,7 +254,7 @@ void RoomWorker::startPublishing(int videoIndex, bool isOpencv, int audioIndex)
                 LOGI("RoomWorker", "Video producer created: " << videoProducerId_);
                 
                 // Emit track pointer for local preview
-                Q_EMIT localVideoReady(localVideoTrack_.get());
+                Q_EMIT localVideotrackReady(localVideoTrack_.get());
 
             } else {
                 LOGE("RoomWorker", "Failed to create video track");
@@ -323,7 +288,7 @@ void RoomWorker::startPublishing(int videoIndex, bool isOpencv, int audioIndex)
 void RoomWorker::stopPublishing()
 {
     try {
-        Q_EMIT localVideoReady(nullptr); // Signal to clear local preview
+        Q_EMIT localVideotrackReady(nullptr); // Signal to clear local preview
 
         if (!videoProducerId_.empty()) {
             core_->stopProducing(videoProducerId_);

@@ -23,8 +23,8 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
     connect(worker_, &RoomWorker::videoTrackReady, this, [this](QString producerId, QString consumerId, void* trackPtr){
         Q_EMIT consumed(producerId, consumerId, reinterpret_cast<qint64>(trackPtr));
     });
-    connect(worker_, &RoomWorker::localVideoReady, this, [this](void* trackPtr){
-        Q_EMIT localVideoReady(reinterpret_cast<qint64>(trackPtr));
+    connect(worker_, &RoomWorker::localVideotrackReady, this, [this](void* trackPtr){
+        Q_EMIT localVideotrackReady(reinterpret_cast<qint64>(trackPtr));
     });
     connect(worker_, &RoomWorker::devicesRefreshed, this, [this](QVariantList videoDevices, QVariantList audioDevices){
         videoDevices_ = videoDevices;
@@ -99,13 +99,6 @@ void QmlRoomClient::join(const QString& r, const QString& u) {
 }
 void QmlRoomClient::leave() {
     QMetaObject::invokeMethod(worker_, "leave", Qt::QueuedConnection, Q_ARG(int, 4000));
-}
-void QmlRoomClient::startLocalVideo(int deviceIndex) {
-    QMetaObject::invokeMethod(worker_, "startLocalVideo", Qt::QueuedConnection,
-                              Q_ARG(int, deviceIndex), Q_ARG(int, 8000));
-}
-void QmlRoomClient::stopProducing(const QString& id) {
-    QMetaObject::invokeMethod(worker_, "stopProducing", Qt::QueuedConnection, Q_ARG(QString, id));
 }
 void QmlRoomClient::consumeVideo(const QString& pid, const QString& kind) {
     QMetaObject::invokeMethod(worker_, "consumeVideo", Qt::QueuedConnection,

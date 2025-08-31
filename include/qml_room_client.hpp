@@ -50,9 +50,6 @@ public:
     Q_INVOKABLE void refreshDevices();
     Q_INVOKABLE void startPublishing(const QVariantMap& videoDevice, const QVariantMap& audioDevice);
     Q_INVOKABLE void stopPublishing();
-    // Legacy methods, keep for now to avoid breaking cpp implementation
-    Q_INVOKABLE void startLocalVideo(int deviceIndex);
-    Q_INVOKABLE void stopProducing(const QString& producerId);
 
     // Consuming
     Q_INVOKABLE void consumeVideo(const QString& producerId, const QString& kind="video");
@@ -88,7 +85,7 @@ Q_SIGNALS:
 
     void produced(QString producerId);
     void consumed(QString producerId, QString consumerId, qint64 trackPtr); // Use qint64 for pointer
-    void localVideoReady(qint64 trackPtr);
+    void localVideotrackReady(qint64 trackPtr);
     void chatSent(QJsonObject result);
     void chatHist(QJsonArray result);
     void groupsGot(QJsonArray groups);

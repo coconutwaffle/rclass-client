@@ -16,7 +16,7 @@ ColumnLayout {
 
     Connections {
         target: RoomClient
-        function onLocalVideoReady(trackPtr) {
+        function onlocalVideotrackReady(trackPtr) {
             if (root.localVideoRenderer) {
                 root.localVideoRenderer.destroy()
                 root.localVideoRenderer = null
@@ -35,14 +35,14 @@ ColumnLayout {
         Layout.preferredHeight: 180
 
         VideoOutput {
-            id: localVideoOutput
+            id: qml_videooutput
             anchors.fill: parent
             visible: root.localVideoRenderer !== null
             
             property var renderer: root.localVideoRenderer
             onRendererChanged: {
                 if (renderer) {
-                    renderer.videoSink = localVideoOutput.videoSink
+                    renderer.videoSink = qml_videooutput.videoSink
                 }
             }
         }
