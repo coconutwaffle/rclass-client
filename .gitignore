@@ -16,6 +16,8 @@ CMakeCache.txt
 CMakeFiles/
 cmake_install.cmake
 Makefile
+/models/openvino_env/
+/models/public/
 
 # Qt / Qt Creator files
 *.user

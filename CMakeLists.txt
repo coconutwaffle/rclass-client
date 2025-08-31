@@ -115,6 +115,28 @@ target_link_libraries(MyMediasoupAPI
 #     PRIVATE
 #     MyMediasoupAPI
 # )
+set(dlib_root D:/shin/project/Rclass/lib/dlib)
+add_subdirectory(${dlib_root} ${CMAKE_CURRENT_BINARY_DIR}/dlib_build)
+
+set(ONN_ROOT D:/shin/project/Rclass/lib/onnxruntime-win-x64-1.22.0)
+add_executable(detect_eyse
+    src/detect_eyes.cpp
+    src/test1.cpp
+    src/test2.cpp
+)
+target_link_directories(detect_eyse PRIVATE
+    ${ONN_ROOT}/lib
+)
+target_include_directories(detect_eyse PRIVATE
+    include
+    ${ONN_ROOT}/include
+)
+target_link_libraries(detect_eyse
+    PRIVATE
+    MyMediasoupAPI
+    dlib::dlib
+    onnxruntime
+)
 
 # C API export
 # add_library(romm_client_api SHARED
