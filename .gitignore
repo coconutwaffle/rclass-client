@@ -25,3 +25,7 @@ CMakeLists.txt.user
 moc_*.cpp
 ui_*.h
 qrc_*.cpp
+
+# python
+python-mediapipe/.venv
+python-mediapipe/__pycache__

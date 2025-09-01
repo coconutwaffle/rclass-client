@@ -122,7 +122,7 @@ set(ONN_ROOT D:/shin/project/Rclass/lib/onnxruntime-win-x64-1.22.0)
 add_executable(detect_eyse
     src/detect_eyes.cpp
     src/test1.cpp
-    src/test2.cpp
+    src/test3.cpp
 )
 target_link_directories(detect_eyse PRIVATE
     ${ONN_ROOT}/lib
@@ -135,7 +135,6 @@ target_link_libraries(detect_eyse
     PRIVATE
     MyMediasoupAPI
     dlib::dlib
-    onnxruntime
 )
 
 # C API export

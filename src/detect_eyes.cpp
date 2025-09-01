@@ -3,7 +3,7 @@
 
 
 extern int test1();
-extern int test2();
+extern int test3();
 
 
 int main(int argc, char **argv)
@@ -16,8 +16,8 @@ int main(int argc, char **argv)
         case 1:
             test1();
             break;
-        case 2:
-            test2();
+        case 3:
+            test3();
         default:
             break;
         }
