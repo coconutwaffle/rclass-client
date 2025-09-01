@@ -36,6 +36,7 @@ Rectangle {
                 height: 180
 
                 MediaView {
+                    id: mediaView
                     anchors.fill: parent
                     groupId: model.groupId
                     userId:  model.clientId
@@ -43,13 +44,69 @@ Rectangle {
                     audioId: model.audio_id
                 }
 
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: {                        
-                    if (model.video_id && model.video_id !== "NULL")
-                        QmlRoomClient.consumeVideo(model.video_id);
-                    if (model.audio_id && model.audio_id !== "NULL")
-                        QmlRoomClient.consumeAudio(model.audio_id);
+                Button {
+                    id: consumeButton
+                    property bool playing: false
+
+                    text: playing ? "Stop" : "Play"
+
+                    anchors.bottom: parent.bottom
+                    anchors.horizontalCenter: parent.horizontalCenter
+
+                    onClicked: {
+                        if (!playing) {
+                            // 소비 시작
+                            if (model.video_id && model.video_id !== "NULL")
+                                QmlRoomClient.consumeVideo(model.video_id)
+                            if (model.audio_id && model.audio_id !== "NULL")
+                                QmlRoomClient.consumeAudio(model.audio_id)
+                            playing = true
+                        } else {
+                            
+                            // 소비 중단
+                            if (model.video_id && model.video_id !== "NULL")
+                            {
+                                QmlRoomClient.closeConsumer(model.video_id)
+                                if(mediaView.videoSource)
+                                {
+                                    console.log("try to destroy videoSource")
+                                    try { 
+                                        mediaView.videoSource.destroy() 
+                                        console.log("vedioSource destroyed")
+                                    } 
+                                    catch(e) {
+                                        console.log("destroy videoSource: "+ e)
+                                    }
+                                    mediaView.videoSource = null
+                                } else
+                                {
+                                    console.log("videoSource not found")
+
+                                }
+                                
+
+                            }
+                            if (model.audio_id && model.audio_id !== "NULL")
+                            {
+                                console.log("try to destroy audioSource")
+                                QmlRoomClient.closeConsumer(model.audio_id)
+                                if (mediaView.audioRenderer) {
+                                    try { 
+                                        mediaView.audioRenderer.destroy() 
+                                        console.log("audioSource destroyed")
+                                    } 
+                                    catch(e) {
+                                        console.log("destroy audioSource: "+ e)
+                                    }
+                                    mediaView.audioRenderer = null
+                                } else
+                                {
+                                    console.log("audioSource not found")
+
+                                }
+                            }
+                            playing = false
+                        }
                     }
                 }
             }
@@ -60,6 +117,7 @@ Rectangle {
                 target: QmlRoomClient
 
                 function onConsumed(producerId, trackPtr) {
+                    var flag = false;
                     console.log("onConsumed " + producerId);
                     if (trackPtr === 0) return; // Null pointer check
                     console.log("onConsumed trackptr not void");
@@ -75,19 +133,21 @@ Rectangle {
                                 renderer.attachTrackFromPointer(trackPtr);
                                 delegateItem.children[0].videoSource = renderer; // children[0] is the MediaView
                             }
-                            return;
+                            flag = true;
                         }
 
                         if (groupModel.get(i).audio_id === producerId) {
-                            // 그냥 QML에 직접 AudioTrackRenderer 생성
-                            var aRenderer = Qt.createQmlObject('import Coconut 1.0; AudioTrackRenderer {}', item);
+                            var delegateItem2 = groupviwer.itemAtIndex(i);
+                            var aRenderer = Qt.createQmlObject('import Coconut 1.0; AudioTrackRenderer {}', delegateItem2);
                             aRenderer.attachTrackFromPointer(trackPtr);
-                            item.children[0].audioRenderer = aRenderer;
+                            delegateItem2.children[0].audioRenderer = aRenderer;
 
                             // UI에 연결할 건 없음, 자동으로 소리 출력됨
-                            console.log("Audio track attached for", groupModel.get(i).userId);
-                            return;
+                            console.log("Audio track attached for", groupModel.get(i).audio_id);
+                            flag = false;
                         }
+
+                        if(flag) return;
                     }
                 }
 

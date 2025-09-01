@@ -16,6 +16,7 @@ Rectangle {
     property string videoId: ""
     property string audioId: ""
     property var videoSource: null
+    property var audioRenderer: null
 
     ColumnLayout {
         anchors.fill: parent
