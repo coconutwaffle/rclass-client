@@ -9,18 +9,17 @@
 #include <QAudioDevice>
 #include <QMediaDevices>
 #include <QMetaObject>
+#include <QThread>
 
-#include <api/media_stream_interface.h> // webrtc::AudioTrackInterface, webrtc::AudioTrackSinkInterface
-#include <rtc_base/ref_counted_object.h>
+#include <api/media_stream_interface.h>   // webrtc::AudioTrackInterface, AudioTrackSinkInterface
+#include <rtc_base/ref_counted_object.h>  // rtc::scoped_refptr
 
 #include "log.hpp"
 
 /**
  * @brief WebRTC AudioTrack -> Qt6 QAudioSink 브리지
- * - WebRTC 오디오 콜백(별도 스레드)에서 들어오는 PCM을 QObject 스레드로 넘겨 QAudioSink에 write
- * - 포맷(샘플레이트/채널/비트)이 바뀌면 자동으로 재설정
- * - QML과의 연결은 비디오처럼 QVideoSink를 받는 방식이 없기 때문에,
- *   내부에서 QAudioSink를 생성/관리하고 volume/muted/device만 QML에 노출
+ *  - WebRTC 콜백 스레드에서 들어온 PCM을 QObject 스레드에서 QAudioSink로 출력
+ *  - 포맷 변경(레이트/채널/비트)에 대응
  */
 class AudioTrackRenderer : public QObject, public webrtc::AudioTrackSinkInterface
 {
@@ -32,6 +31,10 @@ class AudioTrackRenderer : public QObject, public webrtc::AudioTrackSinkInterfac
 public:
     explicit AudioTrackRenderer(webrtc::AudioTrackInterface* track = nullptr,
                                 QObject* parent = nullptr);
+    // 선택: scoped_refptr를 직접 받는 생성자
+    explicit AudioTrackRenderer(const rtc::scoped_refptr<webrtc::AudioTrackInterface>& track,
+                                QObject* parent = nullptr);
+
     ~AudioTrackRenderer() override;
 
     // ---- WebRTC AudioTrackSinkInterface ----
@@ -42,7 +45,8 @@ public:
                 size_t number_of_frames) override;
 
     // ---- Track attach/detach ----
-    Q_INVOKABLE void attachTrack(webrtc::AudioTrackInterface* track);
+    Q_INVOKABLE void attachTrack(webrtc::AudioTrackInterface* track); // raw 포인터
+    void attachTrack(const rtc::scoped_refptr<webrtc::AudioTrackInterface>& track); // scoped_refptr 오버로드
     Q_INVOKABLE void attachTrackFromPointer(qint64 trackPtr);
     Q_INVOKABLE void detachTrack();
 
@@ -63,7 +67,6 @@ Q_SIGNALS:
     void formatChanged(int sampleRate, int channels, int bitsPerSample);
 
 private Q_SLOTS:
-    // WebRTC 콜백 스레드에서 넘어온 PCM을 QObject 스레드에서 처리
     void feedPcm(QByteArray data, int sampleRate, int channels, int bitsPerSample);
 
 private:
@@ -71,8 +74,8 @@ private:
     void destroySink();
 
 private:
-    mutable QMutex mx_; // sink/io 보호 (객체 스레드에서만 생성/파괴)
-    rtc::scoped_refptr<webrtc::AudioTrackInterface> track_;
+    mutable QMutex mx_;
+    rtc::scoped_refptr<webrtc::AudioTrackInterface> track_; // ✅ 일관되게 scoped_refptr 사용
 
     QAudioDevice device_ { QMediaDevices::defaultAudioOutput() };
     std::unique_ptr<QAudioSink> sink_;
@@ -82,7 +85,6 @@ private:
     float volume_ = 1.0f;
     bool muted_ = false;
 
-    // 현재 설정된 포맷 캐시
     int curRate_ = 0;
     int curCh_   = 0;
     int curBits_ = 0;

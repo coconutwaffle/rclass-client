@@ -80,6 +80,11 @@ Rectangle {
                     color: "white"
                 }
             }
+            Slider {
+                from: 0; to: 1
+                value: root.audioRenderer ? root.audioRenderer.volume : 1
+                onValueChanged: if (root.audioRenderer) root.audioRenderer.volume = value
+            }
         }
     }
 }

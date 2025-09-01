@@ -165,10 +165,12 @@ qt_add_executable(main
   qml/resources.qrc
   src/qml_room_client.cpp
   src/room_worker.cpp
+  src/audio_track_renderer.cpp
   include/qml_room_client.hpp
   include/room_worker.hpp
   include/qml_group.hpp
   include/video_track_renderer.hpp
+  include/audio_track_renderer.hpp
 )
 
 target_include_directories(main PRIVATE

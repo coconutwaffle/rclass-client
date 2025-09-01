@@ -87,6 +87,10 @@ void QmlRoomClient::consumeVideo(const QString& pid, const QString& kind) {
     QMetaObject::invokeMethod(worker_, "consumeVideo", Qt::QueuedConnection,
                               Q_ARG(QString, pid), Q_ARG(QString, kind), Q_ARG(int, 8000));
 }
+void QmlRoomClient::consumeAudio(const QString& aid, const QString& kind){
+    QMetaObject::invokeMethod(worker_, "consumeVideo", Qt::QueuedConnection,
+                              Q_ARG(QString, aid), Q_ARG(QString, kind), Q_ARG(int, 8000));
+}
 void QmlRoomClient::closeConsumer(const QString& cid) {
     QMetaObject::invokeMethod(worker_, "closeConsumer", Qt::QueuedConnection, Q_ARG(QString, cid));
 }

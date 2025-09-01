@@ -53,6 +53,7 @@ public:
 
     // Consuming
     Q_INVOKABLE void consumeVideo(const QString& producerId, const QString& kind="video");
+    Q_INVOKABLE void consumeAudio(const QString& audioId, const QString& kind="auidio");
     Q_INVOKABLE void closeConsumer(const QString& consumerId);
 
     Q_INVOKABLE void chatSend(const QString& msg, const QString& mode="ALL", const QJsonArray& sendTo = {}, int timeoutMs=8000);

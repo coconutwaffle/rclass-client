@@ -30,6 +30,7 @@ public Q_SLOTS:
 
     // 원격 consume
     void consumeVideo(QString producerId, QString kind = "video", int timeoutMs = 8000);
+    void consumeAudio(QString producerId, QString kind = "audio", int timeoutMs = 8000);
     void closeConsumer(QString consumerId);
 
     // 채팅/그룹
@@ -56,6 +57,7 @@ Q_SIGNALS:
 
     // A raw track pointer is sent from worker thread to main thread.
     void remoteVideoTrackReady(QString producerId, void* track);
+    void remoteAudioTrackReady(QString producerId, void* track);
 
     void chatSent(QJsonObject result);
     void chatHist(QJsonArray result);

@@ -45,7 +45,12 @@ Rectangle {
 
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: QmlRoomClient.consumeVideo(model.video_id)
+                    onClicked: {                        
+                    if (model.video_id && model.video_id !== "NULL")
+                        QmlRoomClient.consumeVideo(model.video_id);
+                    if (model.audio_id && model.audio_id !== "NULL")
+                        QmlRoomClient.consumeAudio(model.audio_id);
+                    }
                 }
             }
             Component.onCompleted: {
@@ -70,6 +75,17 @@ Rectangle {
                                 renderer.attachTrackFromPointer(trackPtr);
                                 delegateItem.children[0].videoSource = renderer; // children[0] is the MediaView
                             }
+                            return;
+                        }
+
+                        if (groupModel.get(i).audio_id === producerId) {
+                            // 그냥 QML에 직접 AudioTrackRenderer 생성
+                            var aRenderer = Qt.createQmlObject('import Coconut 1.0; AudioTrackRenderer {}', item);
+                            aRenderer.attachTrackFromPointer(trackPtr);
+                            item.children[0].audioRenderer = aRenderer;
+
+                            // UI에 연결할 건 없음, 자동으로 소리 출력됨
+                            console.log("Audio track attached for", groupModel.get(i).userId);
                             return;
                         }
                     }

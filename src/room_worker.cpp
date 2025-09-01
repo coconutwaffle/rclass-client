@@ -133,6 +133,31 @@ void RoomWorker::consumeVideo(QString producerId, QString kind, int timeoutMs)
     }
 }
 
+void RoomWorker::consumeAudio(QString producerId, QString kind, int timeoutMs)
+{
+    LOGI("room_worker", "consumeAudio(" <<producerId.toStdString()<<", "<<kind.toStdString()<< ") called");
+    try
+    {
+        auto consumer = core_->consume(producerId.toStdString(), kind.toStdString(), timeoutMs);
+        if (consumer) {
+            auto track = consumer->GetTrack();
+            if (!track) {
+                LOGE("room_worker", "Consumer has no track");
+                Q_EMIT errorOccurred("Consumer has no track");
+                return;
+            }
+            Q_EMIT remoteAudioTrackReady(producerId, static_cast<void*>(track));
+        } else {
+            LOGE("room_worker", "Failed to create consumer");
+            Q_EMIT errorOccurred("Failed to create consumer");
+        }
+    }
+    catch (const std::exception &e)
+    {
+        LOGE("room_worker", e.what());   
+        Q_EMIT errorOccurred(QString::fromUtf8(e.what()));
+    }
+}
 void RoomWorker::closeConsumer(QString consumerId)
 {
     try
