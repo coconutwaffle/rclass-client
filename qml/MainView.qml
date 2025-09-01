@@ -25,11 +25,15 @@ Rectangle {
             id: groupviwer
             SplitView.fillWidth: true
             SplitView.fillHeight: true
-            
             cellWidth: 210
             cellHeight: 190
 
             model: groupModel
+            
+            readonly property bool compact: height < cellHeight * 2
+            flow: compact ? GridView.TopToBottom : GridView.LeftToRight
+            flickableDirection: compact ? Flickable.HorizontalFlick : Flickable.VerticalFlick
+
 
             delegate: Item {
                 width: 200
@@ -57,12 +61,16 @@ Rectangle {
                         if (!playing) {
                             // 소비 시작
                             if (model.video_id && model.video_id !== "NULL")
+                            {
                                 QmlRoomClient.consumeVideo(model.video_id)
+                                playing = true
+                            }
                             if (model.audio_id && model.audio_id !== "NULL")
+                            {
                                 QmlRoomClient.consumeAudio(model.audio_id)
-                            playing = true
+                                playing = true
+                            }
                         } else {
-                            
                             // 소비 중단
                             if (model.video_id && model.video_id !== "NULL")
                             {
