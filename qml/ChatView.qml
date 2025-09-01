@@ -22,7 +22,7 @@ Rectangle {
             delegate: Rectangle {
                 width: parent.width
                 height: content.height + 10
-                color: model.userId === RoomClient.userId ? "#e0f0ff" : "#f0f0f0"
+                color: model.userId === QmlRoomClient.userId ? "#e0f0ff" : "#f0f0f0"
                 radius: 5
                 
                 ColumnLayout {
@@ -62,7 +62,7 @@ Rectangle {
     }
 
     Connections {
-        target: RoomClient
+        target: QmlRoomClient
         function onChatReceived(message) {
             chatModel.append({
                 "userId": message.from,
@@ -74,7 +74,7 @@ Rectangle {
 
     function sendMessage() {
         if (messageInput.text) {
-            RoomClient.chatSend(messageInput.text, "ALL", []);
+            QmlRoomClient.chatSend(messageInput.text, "ALL", []);
             messageInput.clear();
         }
     }

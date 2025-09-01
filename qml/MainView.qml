@@ -20,15 +20,16 @@ Rectangle {
         orientation: Qt.Horizontal
         anchors.fill: parent
 
+        GroupListModel { id: groupModel } 
         GridView {
-            id: mediaGrid
-            // Use attached properties for SplitView
+            id: groupviwer
             SplitView.fillWidth: true
             SplitView.fillHeight: true
             
             cellWidth: 210
             cellHeight: 190
-            model: ListModel { id: mediaModel }
+
+            model: groupModel
 
             delegate: Item {
                 width: 200
@@ -37,18 +38,59 @@ Rectangle {
                 MediaView {
                     anchors.fill: parent
                     groupId: model.groupId
-                    userId: model.userId
-                    videoId: model.videoId
-                    audioId: model.audioId
+                    userId:  model.clientId
+                    videoId: model.video_id
+                    audioId: model.audio_id
                 }
 
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: RoomClient.consumeVideo(model.videoId)
+                    onClicked: QmlRoomClient.consumeVideo(model.video_id)
+                }
+            }
+            Component.onCompleted: {
+                QmlRoomClient.refreshGroups();
+            }
+            Connections {
+                target: QmlRoomClient
+
+                function onConsumed(producerId, trackPtr) {
+                    console.log("onConsumed " + producerId);
+                    if (trackPtr === 0) return; // Null pointer check
+                    console.log("onConsumed trackptr not void");
+                    console.log("groupModel.count = " + groupModel.count);
+                    for (var i = 0; i < groupModel.count; i++) {
+                        console.log("i = ", i);
+                        if (groupModel.get(i).video_id === producerId) {
+                            console.log("onConsumed groupModel.get(i).videoId === producerId found");
+                            var delegateItem = groupviwer.itemAtIndex(i);
+                            if (delegateItem) {
+                                console.log("onConsumed delegateItem found");
+                                var renderer = rendererComponent.createObject(delegateItem);
+                                renderer.attachTrackFromPointer(trackPtr);
+                                delegateItem.children[0].videoSource = renderer; // children[0] is the MediaView
+                            }
+                            return;
+                        }
+                    }
+                }
+
+                function onGroupsReset(groups)
+                {
+                    groupModel.resetGroups(groups)
+                }
+                function onGroupCreated(gropudata) {
+                    groupModel.upsert(gropudata);
+                }
+                function onGroupEdited(gropudata) {
+                    groupModel.upsert(gropudata);
+                }
+
+                function onGroupDeleted(gid) {
+                    groupModel.removeById(gid);
                 }
             }
         }
-
         ColumnLayout {
             // Use attached properties for SplitView
             SplitView.preferredWidth: 400
@@ -64,46 +106,5 @@ Rectangle {
                 Layout.fillHeight: true
             }
         }
-    }
-
-
-    Connections {
-        target: RoomClient
-
-        function onConsumed(producerId, consumerId, trackPtr) {
-            if (trackPtr === 0) return; // Null pointer check
-
-            for (var i = 0; i < mediaModel.count; i++) {
-                if (mediaModel.get(i).videoId === producerId) {
-                    var delegateItem = mediaGrid.itemAtIndex(i);
-                    if (delegateItem) {
-                        var renderer = rendererComponent.createObject(delegateItem);
-                        renderer.attachTrackFromPointer(trackPtr);
-                        delegateItem.children[0].videoSource = renderer; // children[0] is the MediaView
-                    }
-                    return;
-                }
-            }
-        }
-
-        function onGroupsChanged() {
-            mediaModel.clear();
-            var groups = RoomClient.groups;
-            for (var i = 0; i < groups.length; ++i) {
-                var group = groups[i];
-                if (group.video_id) { // Check if video_id exists and is not empty
-                    mediaModel.append({
-                        "groupId": group.groupId,
-                        "userId": group.clientId,
-                        "videoId": group.video_id,
-                        "audioId": group.audio_id
-                    });
-                }
-            }
-        }
-    }
-
-    Component.onCompleted: {
-        RoomClient.refreshGroups();
     }
 }

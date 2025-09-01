@@ -15,8 +15,8 @@ ColumnLayout {
     }
 
     Connections {
-        target: RoomClient
-        function onlocalVideotrackReady(trackPtr) {
+        target: QmlRoomClient
+        function onLocalVideotrackReady(trackPtr) {
             if (root.localVideoRenderer) {
                 root.localVideoRenderer.destroy()
                 root.localVideoRenderer = null
@@ -63,7 +63,7 @@ ColumnLayout {
     ComboBox {
         id: videoDeviceCombo
         Layout.fillWidth: true
-        model: RoomClient.videoDevices
+        model: QmlRoomClient.videoDevices
         textRole: "name"
         
         delegate: ItemDelegate {
@@ -79,28 +79,28 @@ ColumnLayout {
     ComboBox {
         id: audioDeviceCombo
         Layout.fillWidth: true
-        model: RoomClient.audioDevices
+        model: QmlRoomClient.audioDevices
         textRole: "name"
     }
 
     Button {
         id: publishButton
-        text: RoomClient.publishing ? "Stop Publishing" : "Start Publishing"
+        text: QmlRoomClient.publishing ? "Stop Publishing" : "Start Publishing"
         Layout.fillWidth: true
-        highlighted: RoomClient.publishing
+        highlighted: QmlRoomClient.publishing
 
         onClicked: {
-            if (RoomClient.publishing) {
-                RoomClient.stopPublishing()
+            if (QmlRoomClient.publishing) {
+                QmlRoomClient.stopPublishing()
             } else {
-                var videoDevice = videoDeviceCombo.currentIndex >= 0 ? RoomClient.videoDevices[videoDeviceCombo.currentIndex] : { "index": -1, "isOpencv": false };
-                var audioDevice = audioDeviceCombo.currentIndex >= 0 ? RoomClient.audioDevices[audioDeviceCombo.currentIndex] : { "index": -1 };
-                RoomClient.startPublishing(videoDevice, audioDevice);
+                var videoDevice = videoDeviceCombo.currentIndex >= 0 ? QmlRoomClient.videoDevices[videoDeviceCombo.currentIndex] : { "index": -1, "isOpencv": false };
+                var audioDevice = audioDeviceCombo.currentIndex >= 0 ? QmlRoomClient.audioDevices[audioDeviceCombo.currentIndex] : { "index": -1 };
+                QmlRoomClient.startPublishing(videoDevice, audioDevice);
             }
         }
     }
 
     Component.onCompleted: {
-        RoomClient.refreshDevices()
+        QmlRoomClient.refreshDevices()
     }
 }

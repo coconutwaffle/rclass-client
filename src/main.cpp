@@ -12,9 +12,9 @@ int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     
     qmlRegisterType<VideoTrackRenderer>("Coconut", 1, 0, "VideoTrackRenderer");
-
+    qmlRegisterType<GroupListModel>("Coconut", 1, 0, "GroupListModel");
     QmlRoomClient* roomClient = new QmlRoomClient(&app);
-    qmlRegisterSingletonInstance<QmlRoomClient>("Coconut", 1, 0, "RoomClient", roomClient);
+    qmlRegisterSingletonInstance<QmlRoomClient>("Coconut", 1, 0, "QmlRoomClient", roomClient);
 
     QQmlApplicationEngine engine;
     engine.load(QUrl(QStringLiteral("qrc:/main.qml")));

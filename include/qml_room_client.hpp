@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QThread>
 #include <objbase.h>
+#include <qml_group.hpp>
 
 class RoomWorker;
 namespace webrtc {
@@ -35,7 +36,6 @@ class QmlRoomClient : public QObject {
     Q_PROPERTY(bool joined READ joined NOTIFY joinedChanged)
     Q_PROPERTY(QString roomId READ roomId NOTIFY roomIdChanged)
     Q_PROPERTY(QString userId READ userId NOTIFY userIdChanged)
-    Q_PROPERTY(QJsonArray groups READ groups NOTIFY groupsChanged)
     Q_PROPERTY(QVariantList videoDevices READ videoDevices NOTIFY videoDevicesChanged)
     Q_PROPERTY(QVariantList audioDevices READ audioDevices NOTIFY audioDevicesChanged)
     Q_PROPERTY(bool publishing READ publishing NOTIFY publishingChanged)
@@ -62,7 +62,6 @@ public:
     bool joined() const { return joined_; }
     QString roomId() const { return roomId_; }
     QString userId() const { return userId_; }
-    QJsonArray groups() const { return groups_; }
     QVariantList videoDevices() const { return videoDevices_; }
     QVariantList audioDevices() const { return audioDevices_; }
     bool publishing() const { return publishing_; }
@@ -72,20 +71,21 @@ Q_SIGNALS:
     void joinedChanged();
     void roomIdChanged();
     void userIdChanged();
-    void groupsChanged();
+    void groupsReset(QJsonArray groups);
+    void groupCreated(const QVariantMap &groupData);
+    void groupEdited(const QVariantMap &groupData);
+    void groupDeleted(int groupId);
     void videoDevicesChanged();
     void audioDevicesChanged();
     void publishingChanged();
 
     void transportStateChanged(QString kind, QString state);
     void chatReceived(QJsonObject message);
-    void groupCreated(QJsonObject groupData);
-    void groupEdited(QJsonObject groupData);
-    void groupDeleted(int groupId);
 
     void produced(QString producerId);
-    void consumed(QString producerId, QString consumerId, qint64 trackPtr); // Use qint64 for pointer
+    void consumed(QString producerId, qint64 trackPtr); // Use qint64 for pointer
     void localVideotrackReady(qint64 trackPtr);
+    void remoteVideotrackReady(QString pid, qint64 trackPtr);
     void chatSent(QJsonObject result);
     void chatHist(QJsonArray result);
     void groupsGot(QJsonArray groups);
@@ -102,7 +102,6 @@ private:
 
     bool joined_{false};
     QString roomId_, userId_;
-    QJsonArray groups_;
     QVariantList videoDevices_, audioDevices_;
     bool publishing_ = false;
 };

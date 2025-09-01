@@ -167,6 +167,7 @@ qt_add_executable(main
   src/room_worker.cpp
   include/qml_room_client.hpp
   include/room_worker.hpp
+  include/qml_group.hpp
   include/video_track_renderer.hpp
 )
 

@@ -55,7 +55,7 @@ Q_SIGNALS:
     // void consumed(QString consumerId, QObject* renderer); 
 
     // A raw track pointer is sent from worker thread to main thread.
-    void videoTrackReady(QString producerId, QString consumerId, void* track);
+    void remoteVideoTrackReady(QString producerId, void* track);
 
     void chatSent(QJsonObject result);
     void chatHist(QJsonArray result);

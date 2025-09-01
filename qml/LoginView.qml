@@ -40,7 +40,7 @@ Rectangle {
                 if (roomIdField.text && userIdField.text) {
                     errorMessage = "" // Clear previous error
                     joining = true
-                    RoomClient.join(roomIdField.text, userIdField.text)
+                    QmlRoomClient.join(roomIdField.text, userIdField.text)
                 }
             }
         }
@@ -55,7 +55,7 @@ Rectangle {
     }
 
     Connections {
-        target: RoomClient
+        target: QmlRoomClient
         function onErrorOccurred(message) {
             // This signal can be emitted for various reasons.
             // We assume that if we are in the "joining" state, this error is related to the join attempt.

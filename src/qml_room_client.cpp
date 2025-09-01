@@ -16,15 +16,15 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
     // Worker → QML 리레이
     connect(worker_, &RoomWorker::transportStateChanged, this, &QmlRoomClient::transportStateChanged);
     connect(worker_, &RoomWorker::chatReceived, this, &QmlRoomClient::chatReceived);
-    connect(worker_, &RoomWorker::groupCreated, this, &QmlRoomClient::groupCreated);
-    connect(worker_, &RoomWorker::groupEdited, this, &QmlRoomClient::groupEdited);
-    connect(worker_, &RoomWorker::groupDeleted, this, &QmlRoomClient::groupDeleted);
     connect(worker_, &RoomWorker::produced, this, &QmlRoomClient::produced);
-    connect(worker_, &RoomWorker::videoTrackReady, this, [this](QString producerId, QString consumerId, void* trackPtr){
-        Q_EMIT consumed(producerId, consumerId, reinterpret_cast<qint64>(trackPtr));
-    });
     connect(worker_, &RoomWorker::localVideotrackReady, this, [this](void* trackPtr){
         Q_EMIT localVideotrackReady(reinterpret_cast<qint64>(trackPtr));
+    });
+    connect(worker_, &RoomWorker::remoteVideoTrackReady, this, [this](QString producerId, void* trackPtr){
+        LOGI("qml_room_client.cpp", "remoteVidotrackReady Emit");
+        LOGI("qml_room_client.cpp", "producerId" << producerId.toStdString());
+        Q_EMIT remoteVideotrackReady(producerId, reinterpret_cast<qint64>(trackPtr));
+        Q_EMIT consumed(producerId, reinterpret_cast<qint64>(trackPtr));
     });
     connect(worker_, &RoomWorker::devicesRefreshed, this, [this](QVariantList videoDevices, QVariantList audioDevices){
         videoDevices_ = videoDevices;
@@ -40,33 +40,16 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
     connect(worker_, &RoomWorker::errorOccurred, this, &QmlRoomClient::errorOccurred);
 
     connect(worker_, &RoomWorker::groupsGot, this, [this](QJsonArray groups){
-        if (groups_ != groups) {
-            groups_ = groups;
-            Q_EMIT groupsChanged();
-        }
+        Q_EMIT groupsReset(groups);
     });
     connect(worker_, &RoomWorker::groupCreated, this, [this](QJsonObject groupData){
-        groups_.append(groupData);
-        Q_EMIT groupsChanged();
+        Q_EMIT groupCreated(groupData.toVariantMap());
     });
     connect(worker_, &RoomWorker::groupEdited, this, [this](QJsonObject groupData){
-        const int id_to_edit = groupData["groupId"].toInt();
-        for (int i = 0; i < groups_.size(); ++i) {
-            if (groups_[i].toObject()["groupId"].toInt() == id_to_edit) {
-                groups_[i] = groupData;
-                Q_EMIT groupsChanged();
-                return;
-            }
-        }
+        Q_EMIT groupEdited(groupData.toVariantMap());
     });
     connect(worker_, &RoomWorker::groupDeleted, this, [this](int groupId){
-        for (int i = 0; i < groups_.size(); ++i) {
-            if (groups_[i].toObject()["groupId"].toInt() == groupId) {
-                groups_.removeAt(i);
-                Q_EMIT groupsChanged();
-                return;
-            }
-        }
+        Q_EMIT groupDeleted(groupId);
     });
 
     connect(worker_, &RoomWorker::joined, this, [this](QString r, QString u){

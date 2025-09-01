@@ -8,7 +8,7 @@ Item {
     Loader {
         id: viewLoader
         anchors.fill: parent
-        sourceComponent: RoomClient.joined ? mainViewComponent : loginViewComponent
+        sourceComponent: QmlRoomClient.joined ? mainViewComponent : loginViewComponent
     }
 
     Component {
@@ -22,9 +22,9 @@ Item {
     }
 
     Connections {
-        target: RoomClient
+        target: QmlRoomClient
         function onJoinedChanged() {
-            viewLoader.sourceComponent = RoomClient.joined ? mainViewComponent : loginViewComponent
+            viewLoader.sourceComponent = QmlRoomClient.joined ? mainViewComponent : loginViewComponent
         }
     }
 }
