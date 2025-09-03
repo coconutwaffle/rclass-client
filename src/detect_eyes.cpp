@@ -74,7 +74,7 @@ static void print_eye_status(const json& j) {
               << std::endl;
 }
 
-int detect_eyes(const Settings& cfg) {
+json detect_eyes(const Settings& cfg) {
     // SIGINT
     std::signal(SIGINT, on_sigint);
 
@@ -305,38 +305,53 @@ int detect_eyes(const Settings& cfg) {
 
     // 요약
     int total_frames = 0, total_open = 0, total_closed = 0, total_noface = 0;
-    int open_blocks = 0, notopen_blocks = 0;
+    int open_blocks = 0, notopen_blocks = 0, noface_blocks = 0;
+
     for (auto& b : blocks) {
         total_frames += b.total_frames;
         total_open   += b.open_frames;
         total_closed += b.closed_frames;
         total_noface += b.noface_frames;
-        if (b.label == "OPEN") open_blocks++; else notopen_blocks++;
+        if (b.label == "OPEN") open_blocks++;
+        else if (b.label == "NOFACE") noface_blocks++;
+        else notopen_blocks++;
     }
-    std::cout << "\n========== SUMMARY ==========\n";
-    std::cout << "Blocks: " << blocks.size() << " (OPEN=" << open_blocks
-              << ", NOT_OPEN=" << notopen_blocks << ")\n";
-    std::cout << "Frames: total=" << total_frames
-              << ", open=" << total_open
-              << ", closed=" << total_closed
-              << ", no_face=" << total_noface << "\n";
-    const double frame_open_ratio = (total_frames>0) ? (double)total_open/total_frames : 0.0;
-    std::cout << "Overall OPEN ratio (frame-based): " << std::fixed << std::setprecision(3)
-              << frame_open_ratio << "\n";
 
-    std::cout << "\n[Per-block]\n";
-    std::cout << " start_ms ~ end_ms | label | frames(open/closed/noface) | open_ratio\n";
+    const double frame_open_ratio =
+        (total_frames > 0) ? (double)total_open / total_frames : 0.0;
+
+    json result;
+    result["summary"] = {
+        {"blocks", (int)blocks.size()},
+        {"open_blocks", open_blocks},
+        {"notopen_blocks", notopen_blocks},
+        {"noface_blocks", noface_blocks},
+        {"total_frames", total_frames},
+        {"total_open", total_open},
+        {"total_closed", total_closed},
+        {"total_noface", total_noface},
+        {"frame_open_ratio", frame_open_ratio}
+    };
+
+    json arr = json::array();
     for (auto& b : blocks) {
-        const double r = (b.total_frames>0) ? (double)b.open_frames/b.total_frames : 0.0;
-        std::cout << " " << std::setw(7) << b.start_ms << " ~ " << std::setw(7) << b.end_ms
-                  << " | " << std::setw(8) << b.label
-                  << " | " << b.total_frames << " (" << b.open_frames << "/" << b.closed_frames << "/" << b.noface_frames << ")"
-                  << " | " << std::fixed << std::setprecision(3) << r << "\n";
+        const double r =
+            (b.total_frames > 0) ? (double)b.open_frames / b.total_frames : 0.0;
+        arr.push_back({
+            {"start_ms", b.start_ms},
+            {"end_ms", b.end_ms},
+            {"label", b.label},
+            {"total_frames", b.total_frames},
+            {"open_frames", b.open_frames},
+            {"closed_frames", b.closed_frames},
+            {"noface_frames", b.noface_frames},
+            {"open_ratio", r}
+        });
     }
-    std::cout << "=============================\n";
+    result["per_block"] = arr;
 
     CloseHandle(hPipe);
-    return 0;
+    return result;
 }
 
 // ===== 유틸 =====
@@ -401,6 +416,39 @@ int run_test_from_argv(int argc, char** argv) {
     cfg.callback = [](const json& ev) {
         std::cout << "\033[33m[CALLBACK]\033[0m " << ev.dump() << std::endl;
     };
+    auto res = detect_eyes(cfg);
+    print_result(res);
+    return 0;
+}
 
-    return detect_eyes(cfg);
+void print_result(const json& result) {
+    auto s = result["summary"];
+    std::cout << "\n========== SUMMARY ==========\n";
+    std::cout << "Blocks: " << s["blocks"]
+              << " (OPEN=" << s["open_blocks"]
+              << ", NOT_OPEN=" << s["notopen_blocks"]
+              << ", NOFACE=" << s["noface_blocks"] << ")\n";
+    std::cout << "Frames: total=" << s["total_frames"]
+              << ", open=" << s["total_open"]
+              << ", closed=" << s["total_closed"]
+              << ", no_face=" << s["total_noface"] << "\n";
+    std::cout << "Overall OPEN ratio (frame-based): "
+              << std::fixed << std::setprecision(3)
+              << (double)s["frame_open_ratio"] << "\n";
+
+    std::cout << "\n[Per-block]\n";
+    std::cout << " start_ms ~ end_ms | label | frames(open/closed/noface) | open_ratio\n";
+
+    for (auto& b : result["per_block"]) {
+        std::cout << " " << std::setw(7) << (int)b["start_ms"]
+                  << " ~ " << std::setw(7) << (int)b["end_ms"]
+                  << " | " << std::setw(8) << (std::string)b["label"]
+                  << " | " << (int)b["total_frames"]
+                  << " (" << (int)b["open_frames"]
+                  << "/" << (int)b["closed_frames"]
+                  << "/" << (int)b["noface_frames"] << ")"
+                  << " | " << std::fixed << std::setprecision(3)
+                  << (double)b["open_ratio"] << "\n";
+    }
+    std::cout << "=============================\n";
 }

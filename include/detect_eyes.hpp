@@ -28,7 +28,9 @@ struct Settings {
 };
 
 // 메인 실행 (설정 직접 주입)
-int detect_eyes(const Settings& cfg);
+json detect_eyes(const Settings& cfg);
 
 // argv 파서 포함 진입점(예: main에서 호출)
 int run_test_from_argv(int argc, char** argv);
+
+void print_result(const json& result);
