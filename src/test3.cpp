@@ -8,6 +8,11 @@
 
 
 using json = nlohmann::json;
+// ANSI 색상 코드
+#define RESET   "\033[0m"
+#define RED     "\033[31m"
+#define GREEN   "\033[32m"
+#define YELLOW  "\033[33m"
 
 void print_eye_status(const json& j) {
     static bool header_printed = false;
@@ -20,8 +25,8 @@ void print_eye_status(const json& j) {
     }
 
     if (j.contains("no_face") && j["no_face"].get<bool>() == true) {
-        std::cout << std::setw(15) << "NOFACE"
-                  << std::setw(20) << "NOFACE"
+        std::cout << std::setw(15) << (YELLOW "NOFACE" RESET)
+                  << std::setw(20) << (YELLOW "NOFACE" RESET)
                   << std::endl;
         return;
     }
@@ -31,8 +36,8 @@ void print_eye_status(const json& j) {
     bool left_closed  = j.value("left_closed", false);
     bool right_closed = j.value("right_closed", false);
 
-    std::string left_state  = left_closed  ? "close" : "open";
-    std::string right_state = right_closed ? "close" : "open";
+    std::string left_state  = left_closed  ? (RED "close" RESET) : (GREEN "open " RESET);
+    std::string right_state = right_closed ? (RED "close" RESET) : (GREEN "open " RESET);
 
     // "open(0.123)" 형식으로 출력
     std::ostringstream left_str, right_str;
