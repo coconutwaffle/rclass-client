@@ -120,9 +120,8 @@ add_subdirectory(${dlib_root} ${CMAKE_CURRENT_BINARY_DIR}/dlib_build)
 
 set(ONN_ROOT D:/shin/project/Rclass/lib/onnxruntime-win-x64-1.22.0)
 add_executable(detect_eyse
+    src/test_eye_detect.cpp
     src/detect_eyes.cpp
-    src/test1.cpp
-    src/test3.cpp
 )
 target_link_directories(detect_eyse PRIVATE
     ${ONN_ROOT}/lib

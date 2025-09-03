@@ -1,6 +1,8 @@
+# main.py
 import json
 import struct
 import sys
+import time
 import numpy as np
 import win32pipe, win32file, pywintypes
 import mediapipe as mp
@@ -43,9 +45,6 @@ def _ema(curr, prev, alpha):
 
 # ==============================
 # 프레임 처리
-#  - BGR raw → RGB → MediaPipe Image
-#  - blendshape 추출 (eyeBlinkLeft/Right)
-#  - EMA + 히스테리시스 적용
 # ==============================
 def process_frame(img_bytes: bytes, w: int, h: int):
     global _prev_left, _prev_right, _left_closed_state, _right_closed_state
@@ -54,7 +53,7 @@ def process_frame(img_bytes: bytes, w: int, h: int):
     if len(img_bytes) != expected:
         return {"no_face": True, "err": f"size_mismatch got={len(img_bytes)} exp={expected}"}
 
-    # BGR → RGB (연속 메모리 보장 위해 copy)
+    # BGR → RGB
     arr_bgr = np.frombuffer(img_bytes, dtype=np.uint8).reshape(h, w, 3)
     arr_rgb = arr_bgr[:, :, ::-1].copy()
 
@@ -100,8 +99,6 @@ def process_frame(img_bytes: bytes, w: int, h: int):
 
 # ==============================
 # Named Pipe 서버 루프
-#  - 파이프 끊어지면 재생성/재대기
-#  - Ctrl+C 시 안전 종료
 # ==============================
 def run_server(pipe_name: str):
     full_pipe_name = rf"\\.\pipe\{pipe_name}"
@@ -137,7 +134,14 @@ def run_server(pipe_name: str):
                     header = json.loads(data[4 : 4 + header_len].decode("utf-8"))
                     img_bytes = data[4 + header_len :]
 
+                    # 프레임 처리
                     res = process_frame(img_bytes, header["w"], header["h"])
+
+                    # ---- 타임스탬프/시퀀스 에코 + 서버 시간 부착 ----
+                    res["client_ts"] = header.get("ts")              # C++가 보낸 세션 상대 ms
+                    res["seq"]       = header.get("seq")
+                    res["server_ts"] = int(time.time() * 1000)       # epoch ms
+
                     out = json.dumps(res).encode("utf-8")
                     win32file.WriteFile(pipe, struct.pack("<I", len(out)) + out)
 
@@ -152,7 +156,7 @@ def run_server(pipe_name: str):
                     print(f"[WARN] Error: {e} → resetting pipe...")
                     break
 
-            # 파이프 재생성 루프로 복귀
+            # 파이프 재생성 루프 복귀
             try:
                 win32file.CloseHandle(pipe)
             except Exception:
@@ -163,8 +167,6 @@ def run_server(pipe_name: str):
 
 # ==============================
 # 엔트리포인트
-#  - 기본 파이프명: blinkpipe
-#  - 실행 시 인자로 이름 지정 가능: python main.py mypipe
 # ==============================
 if __name__ == "__main__":
     pipe_name = sys.argv[1] if len(sys.argv) > 1 else "blinkpipe"
