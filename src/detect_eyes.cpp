@@ -193,12 +193,55 @@ json EyesDetector::run() {
         const uint64_t ts_ms =
             (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(now - t0_).count();
 
-        handle_frame(frame, ts_ms, seq_++);
+        send_frame(frame, ts_ms, seq_);
+        json j = recv_result();
+        process_result(j, ts_ms);
+        seq_++;
     }
 
     flush_block();
     return make_result();
 }
+
+void EyesDetector::process_result(const json& j, uint64_t ts_ms) {
+    if (cfg_.realtime_log) {
+        print_eye_status(j);
+    }
+
+    // ---- 상태 해석 ----
+    const bool no_face = j.value("no_face", false);
+    const bool left_closed  = j.value("left_closed", true);
+    const bool right_closed = j.value("right_closed", true);
+
+    const bool face_present = !no_face;
+    const bool eyes_open  = face_present && (!left_closed) && (!right_closed);
+    const bool drowsy_now = face_present && left_closed && right_closed; // 양눈 감김
+
+    // ---- 블록 인덱스/집계 ----
+    const uint64_t block_len_ms = (uint64_t)(cfg_.block_seconds * 1000.0);
+    int block_idx = (int)(ts_ms / block_len_ms);
+    if (block_idx != current_block_idx_) {
+        flush_block();
+        if (current_block_idx_ != -1 && block_idx > current_block_idx_ + 1) {
+            add_gap_blocks(block_idx, block_len_ms);
+        }
+        cur_ = BlockAgg{};
+        cur_.start_ms = (uint64_t)block_idx * block_len_ms;
+        current_block_idx_ = block_idx;
+    }
+
+    cur_.total_frames++;
+    if (eyes_open) cur_.open_frames++;
+    else if (no_face) cur_.noface_frames++;
+    else cur_.closed_frames++;
+
+    // ---- 상태기계 이벤트 ----
+    auto events = sm_.update(face_present, eyes_open, drowsy_now, ts_ms);
+    if (cfg_.callback) {
+        for (auto& ev : events) cfg_.callback(ev);
+    }
+}
+
 
 // ===== gap 블록 채우기 (5) =====
 void EyesDetector::add_gap_blocks(int new_block_idx, uint64_t block_len_ms) {
@@ -217,23 +260,21 @@ void EyesDetector::add_gap_blocks(int new_block_idx, uint64_t block_len_ms) {
     }
 }
 
-// ===== handle_frame =====
-void EyesDetector::handle_frame(cv::Mat frame, uint64_t ts_ms, uint64_t seq) {
-    // (1) Mat 연속성/채널 보장
-    if (!frame.isContinuous()) {
-        frame = frame.clone();
-    }
+// ===== send_frame =====
+void EyesDetector::send_frame(cv::Mat frame, uint64_t ts_ms, uint64_t seq) {
+    // Mat 연속성/채널 보장
+    if (!frame.isContinuous()) frame = frame.clone();
     if (frame.type() != CV_8UC3) {
         if (frame.channels() == 4) cv::cvtColor(frame, frame, cv::COLOR_BGRA2BGR);
         else if (frame.channels() == 1) cv::cvtColor(frame, frame, cv::COLOR_GRAY2BGR);
-        else frame = cv::Mat(frame.rows, frame.cols, CV_8UC3); // fallback
+        else frame = cv::Mat(frame.rows, frame.cols, CV_8UC3);
     }
 
-    // ---- 헤더(클라이언트 → 서버) ----
+    // 헤더 생성
     json header;
     header["w"]   = frame.cols;
     header["h"]   = frame.rows;
-    header["ts"]  = ts_ms;   // 세션 상대 ms
+    header["ts"]  = ts_ms;
     header["seq"] = seq;
 
     const std::string header_str = header.dump();
@@ -246,64 +287,22 @@ void EyesDetector::handle_frame(cv::Mat frame, uint64_t ts_ms, uint64_t seq) {
     memcpy(payload.data() + 4, header_bytes.data(), header_len);
     memcpy(payload.data() + 4 + header_len, frame.data, img_bytes);
 
-    // 전체 메시지 = 길이(4바이트) + payload
     const uint32_t msg_len = static_cast<uint32_t>(payload.size());
-    if (!write_all(hPipe_, &msg_len, 4)) return;
-    if (!write_all(hPipe_, payload.data(), msg_len)) return;
+    if (!write_all(hPipe_, &msg_len, 4)) throw std::runtime_error("Pipe write failed (len)");
+    if (!write_all(hPipe_, payload.data(), msg_len)) throw std::runtime_error("Pipe write failed (payload)");
+}
 
-    // ---- 응답 수신 ----
+// ===== recv_result =====
+json EyesDetector::recv_result() {
     uint32_t res_len = 0;
-    if (!read_all(hPipe_, &res_len, 4)) return;
+    if (!read_all(hPipe_, &res_len, 4)) throw std::runtime_error("Pipe read failed (len)");
     std::vector<uint8_t> res_buf(res_len);
-    if (!read_all(hPipe_, res_buf.data(), res_len)) return;
+    if (!read_all(hPipe_, res_buf.data(), res_len)) throw std::runtime_error("Pipe read failed (payload)");
 
-    json j;
     try {
-        j = json::parse(res_buf.begin(), res_buf.end());
+        return json::parse(res_buf.begin(), res_buf.end());
     } catch (const std::exception& e) {
-        // (7) 에러 상세
-        std::cerr << "JSON parse error: " << e.what() << "\n";
-        return;
-    }
-
-    if (cfg_.realtime_log) {
-        print_eye_status(j);
-    }
-
-    // ---- 상태 해석 ----
-    const bool no_face = j.value("no_face", false);
-    const bool left_closed  = j.value("left_closed", true);
-    const bool right_closed = j.value("right_closed", true);
-
-    const bool face_present = !no_face;
-    const bool eyes_open  = face_present && (!left_closed) && (!right_closed);
-    const bool drowsy_now = face_present && left_closed && right_closed; // 양눈 감김
-
-    // ---- 블록 인덱스/집계 ----
-    const uint64_t block_len_ms = (uint64_t)(cfg_.block_seconds * 1000.0);
-    int block_idx = (int)(ts_ms / block_len_ms);
-    if (block_idx != current_block_idx_) {
-        // 이전 블록 마감
-        flush_block();
-        // gap 채우기 (이전 블록 인덱스가 존재하고, 두 칸 이상 건너뛴 경우)
-        if (current_block_idx_ != -1 && block_idx > current_block_idx_ + 1) {
-            add_gap_blocks(block_idx, block_len_ms);
-        }
-        // 새 블록 시작
-        cur_ = BlockAgg{};
-        cur_.start_ms = (uint64_t)block_idx * block_len_ms;
-        current_block_idx_ = block_idx;
-    }
-
-    cur_.total_frames++;
-    if (eyes_open) cur_.open_frames++;
-    else if (no_face) cur_.noface_frames++;
-    else cur_.closed_frames++;
-
-    // (14) 상태기계에 위임
-    auto events = sm_.update(face_present, eyes_open, drowsy_now, ts_ms);
-    if (cfg_.callback) {
-        for (auto& ev : events) cfg_.callback(ev);
+        throw std::runtime_error(std::string("JSON parse error: ") + e.what());
     }
 }
 

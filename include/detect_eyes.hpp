@@ -66,7 +66,10 @@ private:
         std::vector<json> update(bool face_present, bool eyes_open, bool drowsy_now, uint64_t ts_ms);
     };
 
-    void handle_frame(cv::Mat frame, uint64_t ts_ms, uint64_t seq);
+    void send_frame(cv::Mat frame, uint64_t ts_ms, uint64_t seq);
+    json recv_result();
+    void process_result(const json& j, uint64_t ts_ms);
+    
     void flush_block();
     void add_gap_blocks(int new_block_idx, uint64_t block_len_ms);
     void print_eye_status(const json& j) const;
