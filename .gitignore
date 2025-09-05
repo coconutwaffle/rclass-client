@@ -27,8 +27,16 @@ moc_*.cpp
 ui_*.h
 qrc_*.cpp
 
-# python
-python-mediapipe/.venv
-python-mediapipe/__pycache__
-python-mediapipe/dist
-python-mediapipe/build
+# === Python Mediapipe build artifacts ===
+python-mediapipe/__pycache__/
+python-mediapipe/.venv/
+python-mediapipe/build/
+python-mediapipe/dist/
+python-mediapipe/*.spec
+
+# Python cache / misc
+*.pyc
+*.pyo
+*.pyd
+*.log
+*.tmp

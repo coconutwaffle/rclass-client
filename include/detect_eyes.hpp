@@ -6,12 +6,12 @@
 #include <opencv2/opencv.hpp>
 #include <windows.h>
 #include <chrono>
-
+#include  <export_api.hpp>
 using json = nlohmann::json;
 
 
 // ===== EyesDetector 클래스 =====
-class EyesDetector {
+class EXPORT_API EyesDetector {
 public:
     // ===== 설정 =====
     struct Settings {

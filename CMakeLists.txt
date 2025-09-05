@@ -87,6 +87,28 @@ target_link_libraries(socket_test
 )
 
 
+# set(dlib_root D:/shin/project/Rclass/lib/dlib)
+# add_subdirectory(${dlib_root} ${CMAKE_CURRENT_BINARY_DIR}/dlib_build)
+# set(ONN_ROOT D:/shin/project/Rclass/lib/onnxruntime-win-x64-1.22.0)
+
+add_library(detect_eyse SHARED
+    src/detect_eyes.cpp
+)
+
+target_include_directories(detect_eyse
+    PUBLIC
+        include
+        # ${ONN_ROOT}/include
+)
+
+# DLL 내보내기용 매크로 정의
+target_compile_definitions(detect_eyse PRIVATE EXPORT)
+
+target_link_libraries(detect_eyse
+    PUBLIC
+        # dlib::dlib
+        ${OPENCV}
+)
 
 
 # API import
@@ -105,6 +127,7 @@ target_link_libraries(MyMediasoupAPI
     ${THIRD_PARTY_DIR}/libmediasoupclient/build/_deps/libsdptransform-build/sdptransform.lib
     requester
     ${OPENCV}
+    detect_eyse
 )
 
 #API test
@@ -115,26 +138,39 @@ target_link_libraries(MyMediasoupAPI
 #     PRIVATE
 #     MyMediasoupAPI
 # )
-set(dlib_root D:/shin/project/Rclass/lib/dlib)
-add_subdirectory(${dlib_root} ${CMAKE_CURRENT_BINARY_DIR}/dlib_build)
 
-set(ONN_ROOT D:/shin/project/Rclass/lib/onnxruntime-win-x64-1.22.0)
-add_executable(detect_eyse
+# 실행파일 (DLL 사용)
+add_executable(test_detect_eyse
     src/test_eye_detect.cpp
-    src/detect_eyes.cpp
 )
-target_link_directories(detect_eyse PRIVATE
-    ${ONN_ROOT}/lib
-)
-target_include_directories(detect_eyse PRIVATE
-    include
-    ${ONN_ROOT}/include
-)
-target_link_libraries(detect_eyse
+
+target_link_libraries(test_detect_eyse
     PRIVATE
-    MyMediasoupAPI
-    dlib::dlib
+        MyMediasoupAPI
 )
+# === Python Mediapipe server 빌드 (PyInstaller via venv) ===
+set(PY_MP_DIR "${CMAKE_SOURCE_DIR}/python-mediapipe")
+set(PY_VENV_PY "${PY_MP_DIR}/.venv/Scripts/python.exe")
+set(PY_DIST_EXE "${PY_MP_DIR}/dist/mediapipe_server.exe")
+set(PY_MODEL    "${PY_MP_DIR}/face_landmarker.task")
+
+add_custom_command(
+    OUTPUT "${PY_DIST_EXE}"
+    COMMAND "${PY_VENV_PY}" -m pip install --upgrade -r "${PY_MP_DIR}/requirements.txt"
+    COMMAND "${PY_VENV_PY}" -m PyInstaller --noconfirm --onefile 
+            --name mediapipe_server
+            --distpath "${PY_MP_DIR}/dist"
+            --workpath "${PY_MP_DIR}/build"
+            --specpath "${PY_MP_DIR}"
+            "${PY_MP_DIR}/main.py"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${PY_MODEL}" "${PY_MP_DIR}/dist/face_landmarker.task"
+    WORKING_DIRECTORY "${PY_MP_DIR}"
+    DEPENDS "${PY_MP_DIR}/main.py" "${PY_MODEL}"
+    COMMENT "Building python-mediapipe mediapipe_server.exe with venv PyInstaller and copying model"
+)
+
+add_custom_target(py_mediapipe ALL DEPENDS "${PY_DIST_EXE}")
+add_dependencies(py_mediapipe detect_eyse)
 
 # C API export
 # add_library(romm_client_api SHARED
@@ -157,7 +193,7 @@ set(CMAKE_AUTORCC ON)
 
 add_compile_definitions(QT_NO_KEYWORDS)
 
-qt_add_executable(main
+qt_add_executable(qt_app
   MANUAL_FINALIZATION
   src/main.cpp
   qml/resources.qrc
@@ -171,11 +207,11 @@ qt_add_executable(main
   include/audio_track_renderer.hpp
 )
 
-target_include_directories(main PRIVATE
+target_include_directories(qt_app PRIVATE
   include
 )
 # 6) Qt 라이브러리 링크
-target_link_libraries(main
+target_link_libraries(qt_app
   PRIVATE
   Qt6::Core
   Qt6::Gui
@@ -187,9 +223,19 @@ target_link_libraries(main
   MyMediasoupAPI
 )
 
-set_target_properties(main PROPERTIES QT_QML_MODULES "app")
+set_target_properties(qt_app PROPERTIES QT_QML_MODULES "app")
 
-qt_import_plugins(main INCLUDE_BY_TYPE platforms INCLUDE qwindows)
-qt_import_plugins(main INCLUDE_BY_TYPE imageformats INCLUDE qico qjpeg)
+qt_import_plugins(qt_app INCLUDE_BY_TYPE platforms INCLUDE qwindows)
+qt_import_plugins(qt_app INCLUDE_BY_TYPE imageformats INCLUDE qico qjpeg)
 
-qt_finalize_executable(main)
+qt_finalize_executable(qt_app)
+
+add_custom_command(TARGET qt_app POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${PY_DIST_EXE}"
+        $<TARGET_FILE_DIR:qt_app>
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${PY_MODEL}"
+        $<TARGET_FILE_DIR:qt_app>
+    COMMENT "Copy mediapipe_server.exe and model to qt_app output dir"
+)
