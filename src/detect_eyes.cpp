@@ -175,15 +175,6 @@ void EyesDetector::start() {
     hPipeTx_ = connect_pipe(pipe_tx, GENERIC_WRITE); // C++ -> Python
     hPipeRx_ = connect_pipe(pipe_rx, GENERIC_READ);  // Python -> C++
 
-    // --- 카메라 (옵션) ---
-    if (cfg_.use_camera) {
-        if (!cap_.open(cfg_.camera_index)) {
-            CloseHandle(hPipeTx_); hPipeTx_ = INVALID_HANDLE_VALUE;
-            CloseHandle(hPipeRx_); hPipeRx_ = INVALID_HANDLE_VALUE;
-            throw std::runtime_error("Failed to open camera");
-        }
-    }
-
     // --- 세션 초기화 ---
     {
         std::lock_guard<std::mutex> lk(state_mu_);
@@ -242,24 +233,6 @@ json EyesDetector::end() {
 
     flush_block();
     return make_result();
-}
-
-// ===== run (내부 카메라 모드) =====
-json EyesDetector::run() {
-    // 내부 캡처 사용(X)를 원하면, 외부 루프에서 start→onframe→end 호출하세요.
-    if (!cfg_.use_camera)
-        throw std::runtime_error("run() requires use_camera=true. Use start/onframe/end instead.");
-
-    start();
-
-    cv::Mat frame;
-    while (running_ && cap_.isOpened() && cap_.read(frame)) {
-        onframe(frame);                 // 비동기 수신 스레드가 결과를 처리
-        // 필요 시 약간의 휴식 (백투백 전송 과도 시)
-        // Sleep(0);
-    }
-
-    return end();
 }
 
 

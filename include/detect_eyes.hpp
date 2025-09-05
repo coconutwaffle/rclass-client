@@ -32,15 +32,11 @@ public:
 
 
         std::function<void(const json&)> callback = nullptr;
-        bool use_camera = true;   // 내부 캡처 모드 여부
-        int camera_index = 0;
     };
     explicit EyesDetector(const Settings& cfg);
     ~EyesDetector();
 
     // 실행
-    json run();
-
     void start();
     void onframe(const cv::Mat& frame);
     json end();
