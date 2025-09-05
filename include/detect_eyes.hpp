@@ -25,7 +25,12 @@ public:
         double recover_after_noface_s = 1.0;
 
         bool realtime_log = false;
-        std::string pipe_name = R"(\\.\pipe\blinkpipe)";
+        std::string pipe_base = R"(\\.\pipe\eye)";
+        std::string pipe_tx_suffix = "_tx"; // C++ -> Python (frames)
+        std::string pipe_rx_suffix = "_rx"; // Python -> C++ (results)
+        int max_recv_fail = 10;
+
+
         std::function<void(const json&)> callback = nullptr;
         bool use_camera = true;   // 내부 캡처 모드 여부
         int camera_index = 0;
@@ -87,7 +92,8 @@ private:
 
 private:
     Settings cfg_;
-    HANDLE hPipe_;
+    HANDLE hPipeTx_ = INVALID_HANDLE_VALUE; // write-only (frames)
+    HANDLE hPipeRx_ = INVALID_HANDLE_VALUE; // read-only (results)
     cv::VideoCapture cap_;
 
     std::vector<BlockAgg> blocks_;

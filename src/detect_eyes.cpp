@@ -16,10 +16,6 @@ using Clock = std::chrono::steady_clock;
 #define GREEN   "\033[32m"
 #define YELLOW  "\033[33m"
 
-// ===== SIGINT 처리 =====
-static volatile std::sig_atomic_t g_stop = 0;
-static void on_sigint(int) { g_stop = 1; }
-
 // ===== IO 유틸 (3) 정확 바이트 전송/수신 =====
 static bool write_all(HANDLE h, const void* buf, DWORD len) {
     const uint8_t* p = static_cast<const uint8_t*>(buf);
@@ -148,81 +144,146 @@ EyesDetector::EyesDetector(const Settings& cfg) : cfg_(cfg) {
 }
 
 EyesDetector::~EyesDetector() {
-    if (cap_.isOpened()) cap_.release();
-    if (hPipe_ != INVALID_HANDLE_VALUE) {
-        CloseHandle(hPipe_);
-        hPipe_ = INVALID_HANDLE_VALUE;
-    }
+    try { end(); } catch (...) {}  // 이미 종료 상태여도 예외 없이 안전하게
 }
 
 // ===== start =====
 void EyesDetector::start() {
-    // 파이프 연결
-    DWORD lastErr = 0;
-    for (int i = 0; i < 50; ++i) {
-        hPipe_ = CreateFileA(
-            cfg_.pipe_name.c_str(),
-            GENERIC_READ | GENERIC_WRITE,
-            0, NULL, OPEN_EXISTING, 0, NULL
-        );
-        if (hPipe_ != INVALID_HANDLE_VALUE) break;
-        lastErr = GetLastError();
-        Sleep(100);
-    }
-    if (hPipe_ == INVALID_HANDLE_VALUE) {
-        throw std::runtime_error("Failed to connect to pipe: " + cfg_.pipe_name +
-                                 " err=" + std::to_string(lastErr));
-    }
+    if (running_) return; // 이미 시작됨
 
+    // --- 파이프 이름 구성 ---
+    const std::string pipe_tx = cfg_.pipe_base + cfg_.pipe_tx_suffix; // write
+    const std::string pipe_rx = cfg_.pipe_base + cfg_.pipe_rx_suffix; // read
+
+    // --- 파이프 연결 재시도 ---
+    auto connect_pipe = [](const std::string& name, DWORD access)->HANDLE{
+        HANDLE h = INVALID_HANDLE_VALUE;
+        DWORD lastErr = 0;
+        for (int i = 0; i < 50; ++i) { // ~5s
+            h = CreateFileA(name.c_str(), access, 0, NULL, OPEN_EXISTING, 0, NULL);
+            if (h != INVALID_HANDLE_VALUE) break;
+            lastErr = GetLastError();
+            Sleep(100);
+        }
+        if (h == INVALID_HANDLE_VALUE) {
+            throw std::runtime_error("Failed to connect to pipe: " + name +
+                                     " err=" + std::to_string(lastErr));
+        }
+        return h;
+    };
+
+    hPipeTx_ = connect_pipe(pipe_tx, GENERIC_WRITE); // C++ -> Python
+    hPipeRx_ = connect_pipe(pipe_rx, GENERIC_READ);  // Python -> C++
+
+    // --- 카메라 (옵션) ---
     if (cfg_.use_camera) {
-        cap_.open(cfg_.camera_index);
-        if (!cap_.isOpened()) {
-            CloseHandle(hPipe_);
-            hPipe_ = INVALID_HANDLE_VALUE;
+        if (!cap_.open(cfg_.camera_index)) {
+            CloseHandle(hPipeTx_); hPipeTx_ = INVALID_HANDLE_VALUE;
+            CloseHandle(hPipeRx_); hPipeRx_ = INVALID_HANDLE_VALUE;
             throw std::runtime_error("Failed to open camera");
         }
     }
 
-    t0_ = Clock::now();
-    seq_ = 0;
-    current_block_idx_ = -1;
-    cur_ = BlockAgg{};
-    blocks_.clear();
+    // --- 세션 초기화 ---
+    {
+        std::lock_guard<std::mutex> lk(state_mu_);
+        blocks_.clear(); cur_ = BlockAgg{}; current_block_idx_ = -1;
+        seq_ = 0;
+    }
+    t0_ = std::chrono::steady_clock::now();
 
-    std::cout << "Connected to Python server.\n";
+    recv_failed_ = false;
+    running_ = true;
+    recv_thread_ = std::thread(&EyesDetector::recv_loop, this);
+
+    std::cout << "Connected to Python server (TX=" << pipe_tx << ", RX=" << pipe_rx << ").\n";
 }
-
 // ===== onframe =====
 void EyesDetector::onframe(const cv::Mat& frame_in) {
-    const auto now = Clock::now();
-    const uint64_t ts_ms =
-        (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(now - t0_).count();
+    if (!running_) return;
 
-    cv::Mat frame = frame_in.clone();
-    send_frame(frame, ts_ms, seq_);
-    json j = recv_result();
-    process_result(j, ts_ms);
-    seq_++;
+    // ts 생성 (세션 기준 상대 ms)
+    const auto now = std::chrono::steady_clock::now();
+    const uint64_t ts_ms = (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(now - t0_).count();
+
+    // 프레임 전송 (send_frame이 내부에서 변환/복사 수행)
+    cv::Mat frame = frame_in; // send_frame는 값 복사 인자라 안전
+    uint64_t seq = 0;
+    {
+        std::lock_guard<std::mutex> lk(state_mu_);
+        seq = seq_++;
+    }
+    send_frame(frame, ts_ms, seq);
 }
 
 // ===== end =====
 json EyesDetector::end() {
+    if (!running_) {
+        // 이미 종료되었으면 마지막 결과만 구성해서 리턴
+        return make_result();
+    }
+
+    running_ = false;
+
+    if (recv_thread_.joinable())
+        recv_thread_.join();
+
+    if (cap_.isOpened())
+        cap_.release();
+
+    if (hPipeTx_ != INVALID_HANDLE_VALUE) {
+        CloseHandle(hPipeTx_);
+        hPipeTx_ = INVALID_HANDLE_VALUE;
+    }
+    if (hPipeRx_ != INVALID_HANDLE_VALUE) {
+        CloseHandle(hPipeRx_);
+        hPipeRx_ = INVALID_HANDLE_VALUE;
+    }
+
     flush_block();
     return make_result();
 }
 
 // ===== run (내부 카메라 모드) =====
 json EyesDetector::run() {
-    if (!cfg_.use_camera) {
-        throw std::runtime_error("run() called but use_camera=false");
-    }
+    // 내부 캡처 사용(X)를 원하면, 외부 루프에서 start→onframe→end 호출하세요.
+    if (!cfg_.use_camera)
+        throw std::runtime_error("run() requires use_camera=true. Use start/onframe/end instead.");
+
     start();
 
     cv::Mat frame;
-    while (cap_.read(frame)) {
-        onframe(frame);   // ts_ms 전달 필요 없음
+    while (running_ && cap_.isOpened() && cap_.read(frame)) {
+        onframe(frame);                 // 비동기 수신 스레드가 결과를 처리
+        // 필요 시 약간의 휴식 (백투백 전송 과도 시)
+        // Sleep(0);
     }
+
     return end();
+}
+
+
+void EyesDetector::recv_loop() {
+    int recv_fail = 0;
+
+    while (running_) {
+        try {
+            json j = recv_result();               // 파이프에서 결과 1건
+            recv_fail = 0;                        // 성공 시 실패 카운트 리셋
+
+            // ts: 서버가 echo한 client_ts 사용 (없으면 0)
+            uint64_t ts_ms = j.value("client_ts", 0ULL);
+            process_result(j, ts_ms);
+        }
+        catch (const std::exception& e) {
+            if (!running_) break;                 // 정상 종료 중
+            if (++recv_fail >= cfg_.max_recv_fail) {
+                recv_failed_ = true;
+                break;
+            }
+            Sleep(10);                            // 잠깐 쉬고 재시도
+        }
+    }
 }
 
 void EyesDetector::process_result(const json& j, uint64_t ts_ms) {
@@ -310,16 +371,16 @@ void EyesDetector::send_frame(cv::Mat frame, uint64_t ts_ms, uint64_t seq) {
     memcpy(payload.data() + 4 + header_len, frame.data, img_bytes);
 
     const uint32_t msg_len = static_cast<uint32_t>(payload.size());
-    if (!write_all(hPipe_, &msg_len, 4)) throw std::runtime_error("Pipe write failed (len)");
-    if (!write_all(hPipe_, payload.data(), msg_len)) throw std::runtime_error("Pipe write failed (payload)");
+    if (!write_all(hPipeTx_, &msg_len, 4)) throw std::runtime_error("Pipe write failed (len)");
+    if (!write_all(hPipeTx_, payload.data(), msg_len)) throw std::runtime_error("Pipe write failed (payload)");
 }
 
 // ===== recv_result =====
 json EyesDetector::recv_result() {
     uint32_t res_len = 0;
-    if (!read_all(hPipe_, &res_len, 4)) throw std::runtime_error("Pipe read failed (len)");
+    if (!read_all(hPipeRx_, &res_len, 4)) throw std::runtime_error("Pipe read failed (len)");
     std::vector<uint8_t> res_buf(res_len);
-    if (!read_all(hPipe_, res_buf.data(), res_len)) throw std::runtime_error("Pipe read failed (payload)");
+    if (!read_all(hPipeRx_, res_buf.data(), res_len)) throw std::runtime_error("Pipe read failed (payload)");
 
     try {
         return json::parse(res_buf.begin(), res_buf.end());

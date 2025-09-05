@@ -15,11 +15,15 @@ from mediapipe.tasks.python.vision import (
 )
 
 # ==============================
-# CLI 인자 (21)
+# CLI 인자
 # ==============================
 def parse_args():
-    p = argparse.ArgumentParser(description="Blink/Face server over named pipe")
-    p.add_argument("--pipe", default="blinkpipe", help="Named pipe name (without \\\\.\\pipe\\ prefix)")
+    p = argparse.ArgumentParser(description="Blink/Face server over named pipe (split TX/RX)")
+    p.add_argument("--pipe-base", default=r"\\.\pipe\eye",
+                   help=r"Named pipe base path (e.g. \\.\pipe\eye)")
+    p.add_argument("--tx-suffix", default="_tx", help="TX suffix (C++->Python frames)")
+    p.add_argument("--rx-suffix", default="_rx", help="RX suffix (Python->C++ results)")
+
     p.add_argument("--alpha", type=float, default=0.9, help="EMA alpha (0~1, higher=more smoothing)")
     p.add_argument("--left-on", type=float, default=0.50, help="Left close ON threshold")
     p.add_argument("--left-off", type=float, default=0.46, help="Left close OFF threshold")
@@ -31,7 +35,7 @@ def parse_args():
 args = parse_args()
 
 # ==============================
-# Face Landmarker 초기화 (18: 예외/메시지 강화)
+# Face Landmarker 초기화
 # ==============================
 try:
     base_opts = mp_tasks.BaseOptions(model_asset_path=args.model)
@@ -47,13 +51,12 @@ except Exception as e:
     sys.exit(1)
 
 # ==============================
-# 히스테리시스/스무딩 파라미터 & 상태 (21)
+# 히스테리시스/스무딩 파라미터 & 상태
 # ==============================
 LEFT_CLOSE_ON   = float(args.left_on)
 LEFT_CLOSE_OFF  = float(args.left_off)
 RIGHT_CLOSE_ON  = float(args.right_on)
 RIGHT_CLOSE_OFF = float(args.right_off)
-
 EMA_ALPHA = float(args.alpha)
 
 _prev_left = None
@@ -65,7 +68,7 @@ def _ema(curr, prev, alpha):
     return curr if prev is None else (alpha * curr + (1.0 - alpha) * prev)
 
 # ==============================
-# 안정 수신 유틸 (19)
+# 안정 수신 유틸
 # ==============================
 def read_exact(pipe, n: int) -> bytes:
     chunks = []
@@ -79,12 +82,11 @@ def read_exact(pipe, n: int) -> bytes:
     return b"".join(chunks)
 
 # ==============================
-# 프레임 처리 (22: proc_ms / raw score 추가)
+# 프레임 처리
 # ==============================
 def process_frame(img_bytes: bytes, w: int, h: int):
     global _prev_left, _prev_right, _left_closed_state, _right_closed_state
 
-    # (4) 입력 검증 강화
     if not (0 < w <= 4096 and 0 < h <= 4096):
         return {"no_face": True, "err": "invalid_dims"}
 
@@ -101,11 +103,10 @@ def process_frame(img_bytes: bytes, w: int, h: int):
     mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=arr_rgb)
     res = landmarker.detect(mp_img)
 
-    # 얼굴 없음 처리
+    # 얼굴 없음
     if not res.face_blendshapes or len(res.face_blendshapes) == 0:
         return {"no_face": True, "proc_ms": int((time.perf_counter() - t0) * 1000)}
 
-    # 첫 번째 얼굴의 blendshape에서 좌/우 눈 점수 추출
     left_raw = right_raw = 0.0
     for cat in res.face_blendshapes[0]:
         n = cat.category_name
@@ -114,12 +115,12 @@ def process_frame(img_bytes: bytes, w: int, h: int):
         elif n == "eyeBlinkRight":
             right_raw = cat.score
 
-    # 스무딩(EMA)
+    # EMA
     left_s  = _ema(left_raw,  _prev_left,  EMA_ALPHA)
     right_s = _ema(right_raw, _prev_right, EMA_ALPHA)
     _prev_left, _prev_right = left_s, right_s
 
-    # 히스테리시스(좌/우 별도)
+    # 히스테리시스
     if not _left_closed_state:
         _left_closed_state = (left_s > LEFT_CLOSE_ON)
     else:
@@ -134,44 +135,88 @@ def process_frame(img_bytes: bytes, w: int, h: int):
         "no_face": False,
         "left": float(left_s),
         "right": float(right_s),
-        "left_raw": float(left_raw),   # (22) 진단 도움용
-        "right_raw": float(right_raw), # (22)
+        "left_raw": float(left_raw),
+        "right_raw": float(right_raw),
         "left_closed": bool(_left_closed_state),
         "right_closed": bool(_right_closed_state),
-        "proc_ms": int((time.perf_counter() - t0) * 1000), # (22)
+        "proc_ms": int((time.perf_counter() - t0) * 1000),
     }
 
 # ==============================
-# Named Pipe 서버 루프 (19: 안정 수신, 4: 입력 검증)
+# Named Pipe 서버 (TX/RX 분리)
 # ==============================
-def run_server(pipe_name: str):
-    full_pipe_name = rf"\\.\pipe\{pipe_name}"
+def create_pipe_inbound(name: str):
+    # 서버가 읽기 전용 (클라가 쓰는 쪽)
+    return win32pipe.CreateNamedPipe(
+        name,
+        win32pipe.PIPE_ACCESS_INBOUND,  # READ ONLY (server)
+        win32pipe.PIPE_TYPE_BYTE | win32pipe.PIPE_WAIT,
+        1, 65536, 65536, 0, None,
+    )
+
+def create_pipe_outbound(name: str):
+    # 서버가 쓰기 전용 (클라가 읽는 쪽)
+    return win32pipe.CreateNamedPipe(
+        name,
+        win32pipe.PIPE_ACCESS_OUTBOUND,  # WRITE ONLY (server)
+        win32pipe.PIPE_TYPE_BYTE | win32pipe.PIPE_WAIT,
+        1, 65536, 65536, 0, None,
+    )
+
+def run_server(base: str, tx_suf: str, rx_suf: str):
+    pipe_tx_name = f"{base}{tx_suf}"
+    pipe_rx_name = f"{base}{rx_suf}"
+
+    print(f"[INFO] TX pipe (C++ -> Py): {pipe_tx_name}")
+    print(f"[INFO] RX pipe (Py -> C++): {pipe_rx_name}")
 
     try:
         while True:
-            print(f"[INFO] Creating pipe: {full_pipe_name}")
-            pipe = win32pipe.CreateNamedPipe(
-                full_pipe_name,
-                win32pipe.PIPE_ACCESS_DUPLEX,
-                win32pipe.PIPE_TYPE_BYTE | win32pipe.PIPE_WAIT,
-                1, 65536, 65536, 0, None,
-            )
+            # 파이프 생성
+            print("[INFO] Creating pipes...")
+            pipe_tx = create_pipe_inbound(pipe_tx_name)
+            pipe_rx = create_pipe_outbound(pipe_rx_name)
 
-            print("[INFO] Waiting for client... (Ctrl+C to quit)")
             try:
-                win32pipe.ConnectNamedPipe(pipe, None)
+                print("[INFO] Waiting for client on TX...")
+                win32pipe.ConnectNamedPipe(pipe_tx, None)
+                print("[INFO] TX connected.")
+
+                print("[INFO] Waiting for client on RX...")
+                win32pipe.ConnectNamedPipe(pipe_rx, None)
+                print("[INFO] RX connected.")
             except KeyboardInterrupt:
                 print("\n[INFO] Server stopped by user (Ctrl+C).")
+                try:
+                    win32file.CloseHandle(pipe_tx)
+                except Exception:
+                    pass
+                try:
+                    win32file.CloseHandle(pipe_rx)
+                except Exception:
+                    pass
                 break
+            except pywintypes.error as e:
+                print(f"[WARN] Connect error: {e} (winerror={getattr(e,'winerror','?')}). Recreating pipes...")
+                try:
+                    win32file.CloseHandle(pipe_tx)
+                except Exception:
+                    pass
+                try:
+                    win32file.CloseHandle(pipe_rx)
+                except Exception:
+                    pass
+                continue
 
-            print("[INFO] Client connected.")
+            print("[INFO] Client connected on both pipes.")
 
+            # 통신 루프
             while True:
                 try:
                     # [길이4] + [본문]
-                    raw_len = read_exact(pipe, 4)
+                    raw_len = read_exact(pipe_tx, 4)
                     msg_len = struct.unpack("<I", raw_len)[0]
-                    data = read_exact(pipe, msg_len)
+                    data = read_exact(pipe_tx, msg_len)
 
                     # [헤더길이4] + [헤더JSON] + [raw 이미지]
                     header_len = struct.unpack("<I", data[:4])[0]
@@ -184,32 +229,39 @@ def run_server(pipe_name: str):
                     # 프레임 처리
                     res = process_frame(img_bytes, w, h)
 
-                    # ---- 타임스탬프/시퀀스 에코 + 서버 시간 부착 ----
-                    res["client_ts"] = header.get("ts")              # C++가 보낸 세션 상대 ms
+                    # 타임스탬프/시퀀스 에코 + 서버 시각
+                    res["client_ts"] = header.get("ts")
                     res["seq"]       = header.get("seq")
-                    res["server_ts"] = int(time.time() * 1000)       # epoch ms
+                    res["server_ts"] = int(time.time() * 1000)
 
                     out = json.dumps(res).encode("utf-8")
-                    win32file.WriteFile(pipe, struct.pack("<I", len(out)) + out)
+                    win32file.WriteFile(pipe_rx, struct.pack("<I", len(out)) + out)
 
                 except KeyboardInterrupt:
                     print("\n[INFO] Server stopped by user (Ctrl+C).")
                     try:
-                        win32file.CloseHandle(pipe)
+                        win32file.CloseHandle(pipe_tx)
+                    except Exception:
+                        pass
+                    try:
+                        win32file.CloseHandle(pipe_rx)
                     except Exception:
                         pass
                     return
                 except pywintypes.error as e:
-                    # (20) 원인 추적: winerror 코드 출력
-                    print(f"[WARN] Win32 error: {e} (winerror={getattr(e, 'winerror', '?')}) -> resetting pipe...")
+                    print(f"[WARN] Win32 error: {e} (winerror={getattr(e, 'winerror', '?')}) -> resetting pipes...")
                     break
                 except Exception as e:
-                    print(f"[WARN] Error: {e} -> resetting pipe...")
+                    print(f"[WARN] Error: {e} -> resetting pipes...")
                     break
 
-            # 파이프 재생성 루프 복귀
+            # 재접속 준비
             try:
-                win32file.CloseHandle(pipe)
+                win32file.CloseHandle(pipe_tx)
+            except Exception:
+                pass
+            try:
+                win32file.CloseHandle(pipe_rx)
             except Exception:
                 pass
 
@@ -220,4 +272,4 @@ def run_server(pipe_name: str):
 # 엔트리포인트
 # ==============================
 if __name__ == "__main__":
-    run_server(args.pipe)
+    run_server(args.pipe_base, args.tx_suffix, args.rx_suffix)
