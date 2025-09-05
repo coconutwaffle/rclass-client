@@ -36,49 +36,60 @@ int main(int argc, char** argv) {
         EyesDetector det(cfg);
         det.start();
 
-        cv::VideoCapture cap; // 처음엔 열지 않음(0~10s NO_CAMERA 만들기 위함)
+        cv::VideoCapture cap;
         bool cap_opened = false;
 
         const auto t0 = Clock::now();
         cv::Mat frame;
 
+        // --- 스냅샷 간격 (초) ---
+        const double snapshot_interval = 5.0;  
+        double next_snapshot = snapshot_interval;
+
         while (!g_stop.load(std::memory_order_relaxed)) {
             const auto now = Clock::now();
             const double elapsed_s = std::chrono::duration<double>(now - t0).count();
 
+            // 카메라 ON/OFF 스케줄
             const bool want_on = camera_should_be_on(elapsed_s);
             if (want_on && !cap_opened) {
-                // 카메라 켜기
                 cap.open(0);
                 if (!cap.isOpened()) {
                     std::cerr << "[WARN] Failed to open camera (will retry)...\n";
-                    // 잠깐 쉬고 다음 루프에서 재시도
                     std::this_thread::sleep_for(std::chrono::milliseconds(50));
                     continue;
                 }
                 cap_opened = true;
                 std::cout << "[INFO] Camera ON at " << elapsed_s << "s\n";
             } else if (!want_on && cap_opened) {
-                // 카메라 끄기
                 cap.release();
                 cap_opened = false;
                 std::cout << "[INFO] Camera OFF at " << elapsed_s << "s\n";
             }
 
+            // 프레임 처리
             if (cap_opened) {
                 if (!cap.read(frame)) {
                     std::cerr << "[WARN] Camera read failed.\n";
-                    // 읽기 실패 시 잠시 대기하고 재시도
                     std::this_thread::sleep_for(std::chrono::milliseconds(10));
                     continue;
                 }
-                det.onframe(frame); // 프레임 처리
+                det.onframe(frame);
             } else {
-                // 카메라가 꺼진 동안에는 프레임을 보내지 않음 → NO_CAMERA 블록 생성 대상
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+
+            // --- 주기적 스냅샷 ---
+            if (elapsed_s >= next_snapshot) {
+                std::cout << "\n========== SNAPSHOT at " 
+                          << elapsed_s << "s ==========\n";
+                json snap = det.snapshot();
+                EyesDetector::print_result(snap);
+                next_snapshot += snapshot_interval;  // 다음 스냅샷 예약
             }
         }
 
+        // 종료 후 최종 결과
         json result = det.end();
         EyesDetector::print_result(result);
 

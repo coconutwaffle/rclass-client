@@ -653,3 +653,91 @@ void EyesDetector::nocamera_loop() {
         std::this_thread::sleep_for(std::chrono::milliseconds(cfg_.nocamera_poll_ms));
     }
 }
+
+// 진행 중 블록/완료 블록 라벨 결정 공통 유틸
+std::string EyesDetector::classify_block_label_(const BlockAgg& b) const {
+    if (b.total_frames == 0) return "NO_CAMERA";
+
+    if (b.noface_frames >= (int)std::ceil(b.total_frames * cfg_.noface_ratio_threshold)) {
+        return "NOFACE";
+    }
+    const double open_ratio = (double)b.open_frames / (double)b.total_frames;
+    return (open_ratio >= cfg_.block_open_threshold) ? "OPEN" : "NOT_OPEN";
+}
+
+// 락을 잡은 상태에서 스냅샷 결과 생성 (상태 불변)
+json EyesDetector::make_result_nolock(bool include_current_block) const {
+    // 1) 임시 블록 배열 구성
+    std::vector<BlockAgg> tmp = blocks_;
+
+    if (include_current_block && current_block_idx_ != -1) {
+        BlockAgg cur = cur_; // 복사
+        const uint64_t block_len_ms = (uint64_t)(cfg_.block_seconds * 1000.0);
+
+        // 진행 중 블록의 시간 경계 임시 세팅
+        if (cur.start_ms == 0) cur.start_ms = (uint64_t)current_block_idx_ * block_len_ms;
+        // 스냅샷에서는 블록 끝을 "정규 블록 경계"로 맞춰 보여줌
+        cur.end_ms = (uint64_t)(current_block_idx_ + 1) * block_len_ms;
+
+        cur.label = classify_block_label_(cur);
+        tmp.push_back(cur);
+    }
+
+    // 2) 요약 집계
+    long long total_frames = 0, total_open = 0, total_closed = 0, total_noface = 0;
+    int open_blocks = 0, notopen_blocks = 0, noface_blocks = 0, nocam_blocks = 0;
+
+    for (const auto& b : tmp) {
+        total_frames += b.total_frames;
+        total_open   += b.open_frames;
+        total_closed += b.closed_frames;
+        total_noface += b.noface_frames;
+
+        if (b.label == "OPEN") open_blocks++;
+        else if (b.label == "NOFACE") noface_blocks++;
+        else if (b.label == "NO_CAMERA") nocam_blocks++;
+        else notopen_blocks++;
+    }
+
+    const double frame_open_ratio = (total_frames > 0)
+        ? (double)total_open / (double)total_frames : 0.0;
+
+    // 3) JSON 구성
+    json result;
+    result["summary"] = {
+        {"blocks", (int)tmp.size()},
+        {"open_blocks", open_blocks},
+        {"notopen_blocks", notopen_blocks},
+        {"noface_blocks", noface_blocks},
+        {"no_camera_blocks", nocam_blocks},
+        {"total_frames", total_frames},
+        {"total_open", total_open},
+        {"total_closed", total_closed},
+        {"total_noface", total_noface},
+        {"frame_open_ratio", frame_open_ratio}
+    };
+
+    json arr = json::array();
+    for (const auto& b : tmp) {
+        double r = (b.total_frames > 0)
+            ? (double)b.open_frames / (double)b.total_frames : 0.0;
+        arr.push_back({
+            {"start_ms", b.start_ms},
+            {"end_ms", b.end_ms},
+            {"label", b.label},
+            {"total_frames", b.total_frames},
+            {"open_frames", b.open_frames},
+            {"closed_frames", b.closed_frames},
+            {"noface_frames", b.noface_frames},
+            {"open_ratio", r}
+        });
+    }
+    result["per_block"] = arr;
+    return result;
+}
+
+// 외부 공개 스냅샷 API (락 획득 → 내부 헬퍼 호출)
+json EyesDetector::snapshot(bool include_current_block) {
+    std::lock_guard<std::mutex> lk(state_mu_);
+    return make_result_nolock(include_current_block);
+}

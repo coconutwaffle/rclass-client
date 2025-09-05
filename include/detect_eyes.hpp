@@ -47,6 +47,7 @@ public:
     void start();
     void onframe(const cv::Mat& frame);
     json end();
+    json snapshot(bool include_current_block = true);
     static void print_result(const json& result);
 private:
     struct BlockAgg {
@@ -94,6 +95,11 @@ private:
     // ANSI 색상 활성화 (Windows VT)
     void enable_vt_color() const;
     void nocamera_loop();
+    
+    // 락을 잡은 상태에서 결과를 만드는 내부 헬퍼 (상태 변경 없음)
+    json make_result_nolock(bool include_current_block) const;
+    // 한 블록 라벨 계산 유틸(현재 블록에도 재사용)
+    std::string classify_block_label_(const BlockAgg& b) const;
 private:
     Settings cfg_;
     HANDLE hPipeTx_ = INVALID_HANDLE_VALUE; // write-only (frames)
