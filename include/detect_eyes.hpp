@@ -9,31 +9,37 @@
 
 using json = nlohmann::json;
 
-// ===== 설정 =====
-struct Settings {
-    double block_seconds = 2.0;
-    double block_open_threshold = 0.80;
-    double noface_ratio_threshold = 0.80; // (15) NOFACE 판정 임계치(프레임 비율)
-
-    double alert_after_drowsy_s = 3.0;
-    double alert_after_noface_s = 3.0;
-    double recover_after_drowsy_s = 2.0;
-    double recover_after_noface_s = 1.0;
-
-    bool realtime_log = false;
-    std::string pipe_name = R"(\\.\pipe\blinkpipe)";
-    std::function<void(const json&)> callback = nullptr;
-};
 
 // ===== EyesDetector 클래스 =====
 class EyesDetector {
 public:
+    // ===== 설정 =====
+    struct Settings {
+        double block_seconds = 2.0;
+        double block_open_threshold = 0.80;
+        double noface_ratio_threshold = 0.80; // (15) NOFACE 판정 임계치(프레임 비율)
+
+        double alert_after_drowsy_s = 3.0;
+        double alert_after_noface_s = 3.0;
+        double recover_after_drowsy_s = 2.0;
+        double recover_after_noface_s = 1.0;
+
+        bool realtime_log = false;
+        std::string pipe_name = R"(\\.\pipe\blinkpipe)";
+        std::function<void(const json&)> callback = nullptr;
+        bool use_camera = true;   // 내부 캡처 모드 여부
+        int camera_index = 0;
+    };
     explicit EyesDetector(const Settings& cfg);
     ~EyesDetector();
 
     // 실행
     json run();
 
+    void start();
+    void onframe(const cv::Mat& frame);
+    json end();
+    static void print_result(const json& result);
 private:
     struct BlockAgg {
         uint64_t start_ms = 0;
@@ -68,6 +74,7 @@ private:
 
     void send_frame(cv::Mat frame, uint64_t ts_ms, uint64_t seq);
     json recv_result();
+    void recv_loop();
     void process_result(const json& j, uint64_t ts_ms);
     
     void flush_block();
@@ -87,11 +94,16 @@ private:
     BlockAgg cur_;
     int current_block_idx_ = -1;
 
+    // 수신 스레드
+    std::thread recv_thread_;
+    std::atomic<bool> running_{false};
+    std::atomic<bool> recv_failed_{false};
+
+    // 상태/집계 보호
+    mutable std::mutex state_mu_;
+
     StateMachine sm_; // (14) 상태기계 사용
 
     std::chrono::steady_clock::time_point t0_;
     uint64_t seq_ = 0;
 };
-
-// ===== 결과 출력 =====
-void print_result(const json& result);

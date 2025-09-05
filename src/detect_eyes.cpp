@@ -139,18 +139,27 @@ void EyesDetector::enable_vt_color() const {
 
 // ===== ctor/dtor =====
 EyesDetector::EyesDetector(const Settings& cfg) : cfg_(cfg) {
-    std::signal(SIGINT, on_sigint);
     enable_vt_color();
 
-    // 상태기계 파라미터 초기화 (14)
     sm_.alert_after_drowsy_ms   = cfg_.alert_after_drowsy_s   * 1000.0;
     sm_.alert_after_noface_ms   = cfg_.alert_after_noface_s   * 1000.0;
     sm_.recover_after_drowsy_ms = cfg_.recover_after_drowsy_s * 1000.0;
     sm_.recover_after_noface_ms = cfg_.recover_after_noface_s * 1000.0;
+}
 
-    // (3) 파이프 연결 재시도
+EyesDetector::~EyesDetector() {
+    if (cap_.isOpened()) cap_.release();
+    if (hPipe_ != INVALID_HANDLE_VALUE) {
+        CloseHandle(hPipe_);
+        hPipe_ = INVALID_HANDLE_VALUE;
+    }
+}
+
+// ===== start =====
+void EyesDetector::start() {
+    // 파이프 연결
     DWORD lastErr = 0;
-    for (int i = 0; i < 50; ++i) { // 최대 ~5초
+    for (int i = 0; i < 50; ++i) {
         hPipe_ = CreateFileA(
             cfg_.pipe_name.c_str(),
             GENERIC_READ | GENERIC_WRITE,
@@ -161,46 +170,59 @@ EyesDetector::EyesDetector(const Settings& cfg) : cfg_(cfg) {
         Sleep(100);
     }
     if (hPipe_ == INVALID_HANDLE_VALUE) {
-        throw std::runtime_error("Failed to connect to pipe: " + cfg_.pipe_name + " err=" + std::to_string(lastErr));
+        throw std::runtime_error("Failed to connect to pipe: " + cfg_.pipe_name +
+                                 " err=" + std::to_string(lastErr));
     }
 
-    cap_.open(0);
-    if (!cap_.isOpened()) {
-        CloseHandle(hPipe_);
-        hPipe_ = INVALID_HANDLE_VALUE;
-        throw std::runtime_error("Failed to open camera");
+    if (cfg_.use_camera) {
+        cap_.open(cfg_.camera_index);
+        if (!cap_.isOpened()) {
+            CloseHandle(hPipe_);
+            hPipe_ = INVALID_HANDLE_VALUE;
+            throw std::runtime_error("Failed to open camera");
+        }
     }
 
     t0_ = Clock::now();
+    seq_ = 0;
+    current_block_idx_ = -1;
+    cur_ = BlockAgg{};
+    blocks_.clear();
+
     std::cout << "Connected to Python server.\n";
 }
 
-EyesDetector::~EyesDetector() {
-    if (cap_.isOpened()) {
-        cap_.release(); // (6) 자원 해제 보완
-    }
-    if (hPipe_ != INVALID_HANDLE_VALUE) {
-        CloseHandle(hPipe_);
-        hPipe_ = INVALID_HANDLE_VALUE;
-    }
+// ===== onframe =====
+void EyesDetector::onframe(const cv::Mat& frame_in) {
+    const auto now = Clock::now();
+    const uint64_t ts_ms =
+        (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(now - t0_).count();
+
+    cv::Mat frame = frame_in.clone();
+    send_frame(frame, ts_ms, seq_);
+    json j = recv_result();
+    process_result(j, ts_ms);
+    seq_++;
 }
 
-// ===== run =====
-json EyesDetector::run() {
-    cv::Mat frame;
-    while (!g_stop && cap_.read(frame)) {
-        const auto now = Clock::now();
-        const uint64_t ts_ms =
-            (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(now - t0_).count();
-
-        send_frame(frame, ts_ms, seq_);
-        json j = recv_result();
-        process_result(j, ts_ms);
-        seq_++;
-    }
-
+// ===== end =====
+json EyesDetector::end() {
     flush_block();
     return make_result();
+}
+
+// ===== run (내부 카메라 모드) =====
+json EyesDetector::run() {
+    if (!cfg_.use_camera) {
+        throw std::runtime_error("run() called but use_camera=false");
+    }
+    start();
+
+    cv::Mat frame;
+    while (cap_.read(frame)) {
+        onframe(frame);   // ts_ms 전달 필요 없음
+    }
+    return end();
 }
 
 void EyesDetector::process_result(const json& j, uint64_t ts_ms) {
@@ -428,7 +450,7 @@ void EyesDetector::print_eye_status(const json& j) const {
 }
 
 // ===== print_result (글로벌 함수) =====
-void print_result(const json& result) {
+void EyesDetector::print_result(const json& result) {
     auto s = result["summary"];
     std::cout << "\n========== SUMMARY ==========\n";
     std::cout << "Blocks: " << (int)s["blocks"]
