@@ -178,14 +178,18 @@ void EyesDetector::start() {
     // --- 세션 초기화 ---
     {
         std::lock_guard<std::mutex> lk(state_mu_);
-        blocks_.clear(); cur_ = BlockAgg{}; current_block_idx_ = -1;
+        blocks_.clear(); cur_ = BlockAgg{};
+        current_block_idx_ = 0;
+        cur_.start_ms = 0;
         seq_ = 0;
     }
     t0_ = std::chrono::steady_clock::now();
+    last_frame_ts_ms_.store(0, std::memory_order_relaxed); // 아직 프레임 없음
 
     recv_failed_ = false;
     running_ = true;
     recv_thread_ = std::thread(&EyesDetector::recv_loop, this);
+    nocam_thread_ = std::thread(&EyesDetector::nocamera_loop, this);
 
     std::cout << "Connected to Python server (TX=" << pipe_tx << ", RX=" << pipe_rx << ").\n";
 }
@@ -197,6 +201,7 @@ void EyesDetector::onframe(const cv::Mat& frame_in) {
     const auto now = std::chrono::steady_clock::now();
     const uint64_t ts_ms = (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(now - t0_).count();
 
+    last_frame_ts_ms_.store(ts_ms, std::memory_order_relaxed);
     // 프레임 전송 (send_frame이 내부에서 변환/복사 수행)
     cv::Mat frame = frame_in; // send_frame는 값 복사 인자라 안전
     uint64_t seq = 0;
@@ -218,7 +223,8 @@ json EyesDetector::end() {
 
     if (recv_thread_.joinable())
         recv_thread_.join();
-
+    if (nocam_thread_.joinable()) 
+        nocam_thread_.join();
     if (cap_.isOpened())
         cap_.release();
 
@@ -305,13 +311,13 @@ void EyesDetector::add_gap_blocks(int new_block_idx, uint64_t block_len_ms) {
     int next_idx = current_block_idx_ + 1;
     for (int i = next_idx; i < new_block_idx; ++i) {
         BlockAgg gap{};
-        gap.start_ms = (uint64_t)i * block_len_ms;
-        gap.end_ms = (uint64_t)(i + 1) * block_len_ms;
+        gap.start_ms     = (uint64_t)i * block_len_ms;
+        gap.end_ms       = (uint64_t)(i + 1) * block_len_ms;
         gap.total_frames = 0;
-        gap.open_frames = 0;
-        gap.closed_frames = 0;
-        gap.noface_frames = 0;
-        gap.label = "GAP";
+        gap.open_frames  = 0;
+        gap.closed_frames= 0;
+        gap.noface_frames= 0;
+        gap.label        = "NO_CAMERA";  // ← 기존 "GAP"을 NO_CAMERA로 통일
         blocks_.push_back(gap);
     }
 }
@@ -368,42 +374,59 @@ void EyesDetector::flush_block() {
 
     const uint64_t block_len_ms = (uint64_t)(cfg_.block_seconds * 1000.0);
 
-    // cur_에 프레임이 없고, 아직 push되지 않은 경우는 skip
+    // 이 블록의 시간 경계 보정
+    if (cur_.start_ms == 0) {
+        cur_.start_ms = (uint64_t)current_block_idx_ * block_len_ms;
+    }
+    cur_.end_ms = (uint64_t)(current_block_idx_ + 1) * block_len_ms;
+
+    // 프레임이 전혀 없으면 NO_CAMERA로 라벨링하여 push
     if (cur_.total_frames == 0) {
-        // 그래도 블록 경계는 갱신
+        cur_.label = "NO_CAMERA";
+        // 명확성을 위해 카운터 0 유지
+        cur_.open_frames = 0;
+        cur_.closed_frames = 0;
+        cur_.noface_frames = 0;
+
+        blocks_.push_back(cur_);
         cur_ = BlockAgg{};
         return;
     }
 
-    cur_.end_ms = (uint64_t)(current_block_idx_ + 1) * block_len_ms;
-
-    if (cur_.total_frames > 0 &&
-        cur_.noface_frames >= (int)std::ceil(cur_.total_frames * cfg_.noface_ratio_threshold)) { // (15)
+    // 프레임이 있는 블록의 라벨 결정
+    if (cur_.noface_frames >= (int)std::ceil(cur_.total_frames * cfg_.noface_ratio_threshold)) {
         cur_.label = "NOFACE";
     } else {
-        double open_ratio = (cur_.total_frames > 0)
-            ? (double)cur_.open_frames / cur_.total_frames : 0.0;
+        double open_ratio = (double)cur_.open_frames / (double)cur_.total_frames;
         cur_.label = (open_ratio >= cfg_.block_open_threshold) ? "OPEN" : "NOT_OPEN";
     }
 
     blocks_.push_back(cur_);
-    // 다음을 위한 초기화
     cur_ = BlockAgg{};
 }
+
 
 // ===== make_result =====
 json EyesDetector::make_result() const {
     long long total_frames = 0, total_open = 0, total_closed = 0, total_noface = 0;
-    int open_blocks = 0, notopen_blocks = 0, noface_blocks = 0;
+    int open_blocks = 0, notopen_blocks = 0, noface_blocks = 0, nocam_blocks = 0;
 
     for (auto& b : blocks_) {
         total_frames += b.total_frames;
         total_open   += b.open_frames;
         total_closed += b.closed_frames;
         total_noface += b.noface_frames;
-        if (b.label == "OPEN") open_blocks++;
-        else if (b.label == "NOFACE") noface_blocks++;
-        else notopen_blocks++;
+
+        if (b.label == "OPEN") {
+            open_blocks++;
+        } else if (b.label == "NOFACE") {
+            noface_blocks++;
+        } else if (b.label == "NO_CAMERA") {
+            nocam_blocks++;
+        } else {
+            // NOT_OPEN
+            notopen_blocks++;
+        }
     }
 
     const double frame_open_ratio = (total_frames > 0)
@@ -415,6 +438,7 @@ json EyesDetector::make_result() const {
         {"open_blocks", open_blocks},
         {"notopen_blocks", notopen_blocks},
         {"noface_blocks", noface_blocks},
+        {"no_camera_blocks", nocam_blocks},   // 추가됨
         {"total_frames", total_frames},
         {"total_open", total_open},
         {"total_closed", total_closed},
@@ -425,7 +449,7 @@ json EyesDetector::make_result() const {
     json arr = json::array();
     for (auto& b : blocks_) {
         double r = (b.total_frames > 0)
-            ? (double)b.open_frames / b.total_frames : 0.0;
+            ? (double)b.open_frames / (double)b.total_frames : 0.0;
         arr.push_back({
             {"start_ms", b.start_ms},
             {"end_ms", b.end_ms},
@@ -440,6 +464,7 @@ json EyesDetector::make_result() const {
     result["per_block"] = arr;
     return result;
 }
+
 
 // ===== print_eye_status =====
 void EyesDetector::print_eye_status(const json& j) const {
@@ -490,7 +515,9 @@ void EyesDetector::print_result(const json& result) {
     std::cout << "Blocks: " << (int)s["blocks"]
               << " (OPEN=" << (int)s["open_blocks"]
               << ", NOT_OPEN=" << (int)s["notopen_blocks"]
-              << ", NOFACE=" << (int)s["noface_blocks"] << ")\n";
+              << ", NOFACE=" << (int)s["noface_blocks"]
+              << ", NO_CAMERA=" << (int)s["no_camera_blocks"] << ")\n"; // 추가
+
     std::cout << "Frames: total=" << (long long)s["total_frames"]
               << ", open=" << (long long)s["total_open"]
               << ", closed=" << (long long)s["total_closed"]
@@ -500,12 +527,12 @@ void EyesDetector::print_result(const json& result) {
               << (double)s["frame_open_ratio"] << "\n";
 
     std::cout << "\n[Per-block]\n";
-    std::cout << " start_ms ~ end_ms | label    | frames(open/closed/noface) | open_ratio\n";
+    std::cout << " start_ms ~ end_ms | label      | frames(open/closed/noface) | open_ratio\n";
 
     for (auto& b : result["per_block"]) {
         std::cout << " " << std::setw(7) << (uint64_t)b["start_ms"]
                   << " ~ " << std::setw(7) << (uint64_t)b["end_ms"]
-                  << " | " << std::setw(8) << (std::string)b["label"]
+                  << " | " << std::setw(10) << (std::string)b["label"]   // 칸폭 살짝 넓힘
                   << " | " << (int)b["total_frames"]
                   << " (" << (int)b["open_frames"]
                   << "/" << (int)b["closed_frames"]
@@ -514,4 +541,63 @@ void EyesDetector::print_result(const json& result) {
                   << (double)b["open_ratio"] << "\n";
     }
     std::cout << "=============================\n";
+}
+
+void EyesDetector::nocamera_loop() {
+    const uint64_t alert_after_ms   = (uint64_t)(cfg_.alert_after_nocamera_s   * 1000.0);
+    const uint64_t recover_after_ms = (uint64_t)(cfg_.recover_after_nocamera_s * 1000.0);
+    const uint64_t frame_timeout_ms = (uint64_t)cfg_.nocamera_frame_timeout_ms; // ★ 설정 사용
+
+    while (running_) {
+        const auto now = std::chrono::steady_clock::now();
+        const uint64_t ts_ms = (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(now - t0_).count();
+
+        const uint64_t last = last_frame_ts_ms_.load(std::memory_order_relaxed);
+        const bool has_any_frame = (last > 0);
+        const uint64_t since_last = has_any_frame ? (ts_ms - last) : ts_ms;
+
+        if (!in_alert_nocamera_.load(std::memory_order_relaxed)) {
+            // 아직 경보 아님 → 미수신 지속 시 경보
+            if (since_last >= alert_after_ms) {
+                if (nocam_streak_start_ == 0) nocam_streak_start_ = ts_ms - since_last;
+                in_alert_nocamera_.store(true, std::memory_order_relaxed);
+                recam_streak_start_ = 0;
+
+                if (cfg_.callback) {
+                    cfg_.callback(json{
+                        {"event","nocamera_start"},
+                        {"since_ms", nocam_streak_start_},
+                        {"until_ms", ts_ms},
+                        {"duration_ms", ts_ms - nocam_streak_start_}
+                    });
+                }
+            }
+        } else {
+            // 경보 중 → 일정 시간 정상 수신이면 회복
+            const bool receiving_ok = has_any_frame && (ts_ms - last) <= frame_timeout_ms;
+
+            if (receiving_ok) {
+                if (recam_streak_start_ == 0) recam_streak_start_ = ts_ms;
+                if (ts_ms - recam_streak_start_ >= recover_after_ms) {
+                    in_alert_nocamera_.store(false, std::memory_order_relaxed);
+                    nocam_streak_start_ = 0;
+
+                    if (cfg_.callback) {
+                        cfg_.callback(json{
+                            {"event","recovered"},
+                            {"from","nocamera"},
+                            {"since_ms", recam_streak_start_},
+                            {"until_ms", ts_ms},
+                            {"duration_ms", ts_ms - recam_streak_start_}
+                        });
+                    }
+                    recam_streak_start_ = 0;
+                }
+            } else {
+                recam_streak_start_ = 0;
+            }
+        }
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(cfg_.nocamera_poll_ms));
+    }
 }

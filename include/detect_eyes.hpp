@@ -24,6 +24,11 @@ public:
         double recover_after_drowsy_s = 2.0;
         double recover_after_noface_s = 1.0;
 
+        double alert_after_nocamera_s   = 1.0;  // 프레임 미수신 지속 시 경보 발생 지연(초)
+        double recover_after_nocamera_s = 0.5;  // 프레임 재개 후 회복 확정 지연(초)
+        int    nocamera_poll_ms         = 20;   // 워치독 폴링 주기(ms)
+        int    nocamera_frame_timeout_ms = 200;
+    
         bool realtime_log = false;
         std::string pipe_base = R"(\\.\pipe\eye)";
         std::string pipe_tx_suffix = "_tx"; // C++ -> Python (frames)
@@ -85,7 +90,7 @@ private:
 
     // ANSI 색상 활성화 (Windows VT)
     void enable_vt_color() const;
-
+    void nocamera_loop();
 private:
     Settings cfg_;
     HANDLE hPipeTx_ = INVALID_HANDLE_VALUE; // write-only (frames)
@@ -105,6 +110,12 @@ private:
     mutable std::mutex state_mu_;
 
     StateMachine sm_; // (14) 상태기계 사용
+    
+    std::thread nocam_thread_;
+    std::atomic<uint64_t> last_frame_ts_ms_{0}; // 마지막 onframe 시각(ms)
+    std::atomic<bool> in_alert_nocamera_{false};
+    uint64_t nocam_streak_start_{0};
+    uint64_t recam_streak_start_{0}; // 프레임 재개 안정화 타이머
 
     std::chrono::steady_clock::time_point t0_;
     uint64_t seq_ = 0;
