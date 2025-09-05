@@ -16,7 +16,9 @@ int main(int argc, char** argv) {
     // === 설정 ===
     EyesDetector::Settings cfg;
     cfg.realtime_log = true;
-
+    cfg.callback = [](const json& ev) {
+        std::cout << "[CALLBACK] " << ev.dump() << std::endl;
+    };
     try {
         EyesDetector det(cfg);
         det.start();
