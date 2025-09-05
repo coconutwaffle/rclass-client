@@ -39,6 +39,53 @@ static bool read_all(HANDLE h, void* buf, DWORD len) {
     }
     return true;
 }
+static std::string quote_arg(const std::string& s) {
+    if (s.find(' ') == std::string::npos) return s;
+    std::ostringstream oss; oss << '"' << s << '"'; return oss.str();
+}
+
+void EyesDetector::launch_server_() {
+    // 커맨드라인 구성: mediapipe_server.exe --pipe-base ... --tx-suffix ... --rx-suffix ...
+    std::ostringstream cmd;
+    cmd << quote_arg(cfg_.server_exe_path)
+        << " --pipe-base " << quote_arg(cfg_.pipe_base)
+        << " --tx-suffix " << quote_arg(cfg_.pipe_tx_suffix)
+        << " --rx-suffix " << quote_arg(cfg_.pipe_rx_suffix);
+
+    STARTUPINFOA si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    std::string cmdline = cmd.str();
+
+    BOOL ok = CreateProcessA(
+        nullptr,                        // lpApplicationName
+        cmdline.data(),                 // lpCommandLine (가변 버퍼)
+        nullptr, nullptr, FALSE,
+        CREATE_NO_WINDOW,               // 콘솔 숨김
+        nullptr, nullptr,
+        &si, &pi
+    );
+    if (!ok) {
+        DWORD e = GetLastError();
+        throw std::runtime_error("Failed to start mediapipe_server.exe, winerr=" + std::to_string(e) +
+                                 " cmd=" + cmdline);
+    }
+
+    // Job Object: 부모 종료 시 자식도 종료
+    hJob_ = CreateJobObject(nullptr, nullptr);
+    if (hJob_) {
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION jeli{};
+        jeli.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(hJob_, JobObjectExtendedLimitInformation, &jeli, sizeof(jeli));
+        AssignProcessToJobObject(hJob_, pi.hProcess);
+    }
+
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+
+    // 서버 부팅 대기 (파이프 생성까지 잠깐)
+    Sleep(cfg_.server_boot_wait_ms);
+}
 
 // ===== StateMachine 구현 (14) =====
 std::vector<json> EyesDetector::StateMachine::update(bool face_present, bool eyes_open, bool drowsy_now, uint64_t ts_ms) {
@@ -141,10 +188,15 @@ EyesDetector::EyesDetector(const Settings& cfg) : cfg_(cfg) {
     sm_.alert_after_noface_ms   = cfg_.alert_after_noface_s   * 1000.0;
     sm_.recover_after_drowsy_ms = cfg_.recover_after_drowsy_s * 1000.0;
     sm_.recover_after_noface_ms = cfg_.recover_after_noface_s * 1000.0;
+    launch_server_();
 }
 
 EyesDetector::~EyesDetector() {
     try { end(); } catch (...) {}  // 이미 종료 상태여도 예외 없이 안전하게
+    if (hJob_) {
+        CloseHandle(hJob_);
+        hJob_ = nullptr;
+    }
 }
 
 // ===== start =====

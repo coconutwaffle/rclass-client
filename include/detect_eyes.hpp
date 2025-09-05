@@ -33,6 +33,8 @@ public:
         std::string pipe_base = R"(\\.\pipe\eye)";
         std::string pipe_tx_suffix = "_tx"; // C++ -> Python (frames)
         std::string pipe_rx_suffix = "_rx"; // Python -> C++ (results)
+        std::string server_exe_path = "mediapipe_server.exe";
+        int server_boot_wait_ms = 1500;
         int max_recv_fail = 10;
 
 
@@ -82,7 +84,8 @@ private:
     json recv_result();
     void recv_loop();
     void process_result(const json& j, uint64_t ts_ms);
-    
+    void launch_server_();
+
     void flush_block();
     void add_gap_blocks(int new_block_idx, uint64_t block_len_ms);
     void print_eye_status(const json& j) const;
@@ -95,6 +98,7 @@ private:
     Settings cfg_;
     HANDLE hPipeTx_ = INVALID_HANDLE_VALUE; // write-only (frames)
     HANDLE hPipeRx_ = INVALID_HANDLE_VALUE; // read-only (results)
+    HANDLE hJob_ = nullptr;
     cv::VideoCapture cap_;
 
     std::vector<BlockAgg> blocks_;
