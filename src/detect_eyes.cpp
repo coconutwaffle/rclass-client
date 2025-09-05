@@ -6,6 +6,7 @@
 #include <iostream>
 #include <chrono>
 #include <csignal>
+#include <stdexcept>
 
 using Clock = std::chrono::steady_clock;
 
@@ -19,22 +20,154 @@ using Clock = std::chrono::steady_clock;
 static volatile std::sig_atomic_t g_stop = 0;
 static void on_sigint(int) { g_stop = 1; }
 
+// ===== IO 유틸 (3) 정확 바이트 전송/수신 =====
+static bool write_all(HANDLE h, const void* buf, DWORD len) {
+    const uint8_t* p = static_cast<const uint8_t*>(buf);
+    DWORD done = 0;
+    while (done < len) {
+        DWORD w = 0;
+        if (!WriteFile(h, p + done, len - done, &w, NULL)) return false;
+        if (w == 0) return false;
+        done += w;
+    }
+    return true;
+}
+static bool read_all(HANDLE h, void* buf, DWORD len) {
+    uint8_t* p = static_cast<uint8_t*>(buf);
+    DWORD done = 0;
+    while (done < len) {
+        DWORD r = 0;
+        if (!ReadFile(h, p + done, len - done, &r, NULL)) return false;
+        if (r == 0) return false;
+        done += r;
+    }
+    return true;
+}
+
+// ===== StateMachine 구현 (14) =====
+std::vector<json> EyesDetector::StateMachine::update(bool face_present, bool eyes_open, bool drowsy_now, uint64_t ts_ms) {
+    std::vector<json> events;
+
+    // --- NOFACE 처리 ---
+    if (!face_present) {
+        if (noface_streak_start == 0) noface_streak_start = ts_ms;
+        face_streak_start = 0;
+
+        // 얼굴 사라지면 drowsy 해제
+        drowsy_streak_start = 0;
+        open_streak_start   = 0;
+        if (in_alert_drowsy) {
+            in_alert_drowsy = false; // 해제 이벤트는 별도로 요구되지 않아 미발행
+        }
+
+        if (!in_alert_noface && ts_ms - noface_streak_start >= (uint64_t)alert_after_noface_ms) {
+            in_alert_noface = true;
+            events.push_back(json{
+                {"event","noface_start"},
+                {"since_ms", noface_streak_start},
+                {"until_ms", ts_ms},
+                {"duration_ms", ts_ms - noface_streak_start}
+            });
+        }
+    } else {
+        noface_streak_start = 0;
+
+        if (in_alert_noface) {
+            if (face_streak_start == 0) face_streak_start = ts_ms;
+            if (ts_ms - face_streak_start >= (uint64_t)recover_after_noface_ms) {
+                events.push_back(json{
+                    {"event","recovered"},
+                    {"from","noface"},
+                    {"since_ms", face_streak_start},
+                    {"until_ms", ts_ms},
+                    {"duration_ms", ts_ms - face_streak_start}
+                });
+                in_alert_noface = false;
+                face_streak_start = 0;
+            }
+        }
+    }
+
+    // --- DROWSY(양눈 감김) 처리 ---
+    if (face_present && drowsy_now) {
+        if (drowsy_streak_start == 0) drowsy_streak_start = ts_ms;
+        open_streak_start = 0;
+
+        if (!in_alert_drowsy && ts_ms - drowsy_streak_start >= (uint64_t)alert_after_drowsy_ms) {
+            in_alert_drowsy = true;
+            events.push_back(json{
+                {"event","drowsy_start"},
+                {"since_ms", drowsy_streak_start},
+                {"until_ms", ts_ms},
+                {"duration_ms", ts_ms - drowsy_streak_start}
+            });
+        }
+    } else {
+        drowsy_streak_start = 0;
+
+        if (in_alert_drowsy) {
+            if (eyes_open) {
+                if (open_streak_start == 0) open_streak_start = ts_ms;
+                if (ts_ms - open_streak_start >= (uint64_t)recover_after_drowsy_ms) {
+                    events.push_back(json{
+                        {"event","recovered"},
+                        {"from","drowsy"},
+                        {"since_ms", open_streak_start},
+                        {"until_ms", ts_ms},
+                        {"duration_ms", ts_ms - open_streak_start}
+                    });
+                    in_alert_drowsy = false;
+                    open_streak_start = 0;
+                }
+            } else {
+                open_streak_start = 0;
+            }
+        }
+    }
+
+    return events;
+}
+
+// ===== VT 컬러 활성화 =====
+void EyesDetector::enable_vt_color() const {
+    HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (hOut == INVALID_HANDLE_VALUE) return;
+    DWORD mode = 0;
+    if (!GetConsoleMode(hOut, &mode)) return;
+    SetConsoleMode(hOut, mode | 0x0004 /* ENABLE_VIRTUAL_TERMINAL_PROCESSING */);
+}
+
 // ===== ctor/dtor =====
 EyesDetector::EyesDetector(const Settings& cfg) : cfg_(cfg) {
     std::signal(SIGINT, on_sigint);
+    enable_vt_color();
 
-    hPipe_ = CreateFileA(
-        cfg_.pipe_name.c_str(),
-        GENERIC_READ | GENERIC_WRITE,
-        0, NULL, OPEN_EXISTING, 0, NULL
-    );
+    // 상태기계 파라미터 초기화 (14)
+    sm_.alert_after_drowsy_ms   = cfg_.alert_after_drowsy_s   * 1000.0;
+    sm_.alert_after_noface_ms   = cfg_.alert_after_noface_s   * 1000.0;
+    sm_.recover_after_drowsy_ms = cfg_.recover_after_drowsy_s * 1000.0;
+    sm_.recover_after_noface_ms = cfg_.recover_after_noface_s * 1000.0;
+
+    // (3) 파이프 연결 재시도
+    DWORD lastErr = 0;
+    for (int i = 0; i < 50; ++i) { // 최대 ~5초
+        hPipe_ = CreateFileA(
+            cfg_.pipe_name.c_str(),
+            GENERIC_READ | GENERIC_WRITE,
+            0, NULL, OPEN_EXISTING, 0, NULL
+        );
+        if (hPipe_ != INVALID_HANDLE_VALUE) break;
+        lastErr = GetLastError();
+        Sleep(100);
+    }
     if (hPipe_ == INVALID_HANDLE_VALUE) {
-        throw std::runtime_error("Failed to connect to pipe: " + cfg_.pipe_name);
+        throw std::runtime_error("Failed to connect to pipe: " + cfg_.pipe_name + " err=" + std::to_string(lastErr));
     }
 
     cap_.open(0);
     if (!cap_.isOpened()) {
         CloseHandle(hPipe_);
+        hPipe_ = INVALID_HANDLE_VALUE;
         throw std::runtime_error("Failed to open camera");
     }
 
@@ -43,8 +176,12 @@ EyesDetector::EyesDetector(const Settings& cfg) : cfg_(cfg) {
 }
 
 EyesDetector::~EyesDetector() {
+    if (cap_.isOpened()) {
+        cap_.release(); // (6) 자원 해제 보완
+    }
     if (hPipe_ != INVALID_HANDLE_VALUE) {
         CloseHandle(hPipe_);
+        hPipe_ = INVALID_HANDLE_VALUE;
     }
 }
 
@@ -63,8 +200,35 @@ json EyesDetector::run() {
     return make_result();
 }
 
+// ===== gap 블록 채우기 (5) =====
+void EyesDetector::add_gap_blocks(int new_block_idx, uint64_t block_len_ms) {
+    // current_block_idx_는 이미 flush 되었다고 가정
+    int next_idx = current_block_idx_ + 1;
+    for (int i = next_idx; i < new_block_idx; ++i) {
+        BlockAgg gap{};
+        gap.start_ms = (uint64_t)i * block_len_ms;
+        gap.end_ms = (uint64_t)(i + 1) * block_len_ms;
+        gap.total_frames = 0;
+        gap.open_frames = 0;
+        gap.closed_frames = 0;
+        gap.noface_frames = 0;
+        gap.label = "GAP";
+        blocks_.push_back(gap);
+    }
+}
+
 // ===== handle_frame =====
-void EyesDetector::handle_frame(const cv::Mat& frame, uint64_t ts_ms, uint64_t seq) {
+void EyesDetector::handle_frame(cv::Mat frame, uint64_t ts_ms, uint64_t seq) {
+    // (1) Mat 연속성/채널 보장
+    if (!frame.isContinuous()) {
+        frame = frame.clone();
+    }
+    if (frame.type() != CV_8UC3) {
+        if (frame.channels() == 4) cv::cvtColor(frame, frame, cv::COLOR_BGRA2BGR);
+        else if (frame.channels() == 1) cv::cvtColor(frame, frame, cv::COLOR_GRAY2BGR);
+        else frame = cv::Mat(frame.rows, frame.cols, CV_8UC3); // fallback
+    }
+
     // ---- 헤더(클라이언트 → 서버) ----
     json header;
     header["w"]   = frame.cols;
@@ -84,19 +248,21 @@ void EyesDetector::handle_frame(const cv::Mat& frame, uint64_t ts_ms, uint64_t s
 
     // 전체 메시지 = 길이(4바이트) + payload
     const uint32_t msg_len = static_cast<uint32_t>(payload.size());
-    DWORD written = 0, read = 0;
-    if(!WriteFile(hPipe_, &msg_len, 4, &written, NULL)) return;
-    if(!WriteFile(hPipe_, payload.data(), msg_len, &written, NULL)) return;
+    if (!write_all(hPipe_, &msg_len, 4)) return;
+    if (!write_all(hPipe_, payload.data(), msg_len)) return;
 
     // ---- 응답 수신 ----
     uint32_t res_len = 0;
-    if(!ReadFile(hPipe_, &res_len, 4, &read, NULL)) return;
+    if (!read_all(hPipe_, &res_len, 4)) return;
     std::vector<uint8_t> res_buf(res_len);
-    if(!ReadFile(hPipe_, res_buf.data(), res_len, &read, NULL)) return;
+    if (!read_all(hPipe_, res_buf.data(), res_len)) return;
 
-    json j = json::parse(res_buf.begin(), res_buf.end(), nullptr, false);
-    if (j.is_discarded()) {
-        std::cerr << "JSON parse error\n";
+    json j;
+    try {
+        j = json::parse(res_buf.begin(), res_buf.end());
+    } catch (const std::exception& e) {
+        // (7) 에러 상세
+        std::cerr << "JSON parse error: " << e.what() << "\n";
         return;
     }
 
@@ -117,8 +283,13 @@ void EyesDetector::handle_frame(const cv::Mat& frame, uint64_t ts_ms, uint64_t s
     const uint64_t block_len_ms = (uint64_t)(cfg_.block_seconds * 1000.0);
     int block_idx = (int)(ts_ms / block_len_ms);
     if (block_idx != current_block_idx_) {
-        flush_block(); // 이전 블록 마감
-
+        // 이전 블록 마감
+        flush_block();
+        // gap 채우기 (이전 블록 인덱스가 존재하고, 두 칸 이상 건너뛴 경우)
+        if (current_block_idx_ != -1 && block_idx > current_block_idx_ + 1) {
+            add_gap_blocks(block_idx, block_len_ms);
+        }
+        // 새 블록 시작
         cur_ = BlockAgg{};
         cur_.start_ms = (uint64_t)block_idx * block_len_ms;
         current_block_idx_ = block_idx;
@@ -129,112 +300,45 @@ void EyesDetector::handle_frame(const cv::Mat& frame, uint64_t ts_ms, uint64_t s
     else if (no_face) cur_.noface_frames++;
     else cur_.closed_frames++;
 
-    // ===== drowsy(양눈 감김) 경보/복귀 =====
-    if (drowsy_now) {
-        if (drowsy_streak_start_ms_ == 0) drowsy_streak_start_ms_ = ts_ms;
-        open_streak_start_ms_ = 0; // 복귀 카운트 리셋
-
-        if (!in_alert_drowsy_ && ts_ms - drowsy_streak_start_ms_ >= (uint64_t)(cfg_.alert_after_drowsy_s * 1000.0)) {
-            in_alert_drowsy_ = true;
-            if (cfg_.callback) {
-                cfg_.callback(json{
-                    {"event","drowsy_start"},
-                    {"since_ms", drowsy_streak_start_ms_},
-                    {"until_ms", ts_ms},
-                    {"duration_ms", ts_ms - drowsy_streak_start_ms_}
-                });
-            }
-        }
-    } else {
-        drowsy_streak_start_ms_ = 0;
-
-        if (in_alert_drowsy_) {
-            if (eyes_open) {
-                if (open_streak_start_ms_ == 0) open_streak_start_ms_ = ts_ms;
-                if (ts_ms - open_streak_start_ms_ >= (uint64_t)(cfg_.recover_after_drowsy_s * 1000.0)) {
-                    if (cfg_.callback) {
-                        cfg_.callback(json{
-                            {"event","recovered"},
-                            {"from","drowsy"},
-                            {"since_ms", open_streak_start_ms_},
-                            {"until_ms", ts_ms},
-                            {"duration_ms", ts_ms - open_streak_start_ms_}
-                        });
-                    }
-                    in_alert_drowsy_ = false;
-                    open_streak_start_ms_ = 0;
-                }
-            } else {
-                open_streak_start_ms_ = 0;
-            }
-        }
-    }
-
-    // ===== noface(얼굴 없음) 경보/복귀 =====
-    if (!face_present) {
-        if (noface_streak_start_ms_ == 0) noface_streak_start_ms_ = ts_ms;
-        face_streak_start_ms_ = 0;
-
-        // 얼굴이 사라지면 drowsy 경보 강제 해제
-        drowsy_streak_start_ms_ = 0;
-        open_streak_start_ms_   = 0;
-        if (in_alert_drowsy_) {
-            in_alert_drowsy_ = false;
-        }
-
-        if (!in_alert_noface_ && ts_ms - noface_streak_start_ms_ >= (uint64_t)(cfg_.alert_after_noface_s * 1000.0)) {
-            in_alert_noface_ = true;
-            if (cfg_.callback) {
-                cfg_.callback(json{
-                    {"event","noface_start"},
-                    {"since_ms", noface_streak_start_ms_},
-                    {"until_ms", ts_ms},
-                    {"duration_ms", ts_ms - noface_streak_start_ms_}
-                });
-            }
-        }
-    } else {
-        noface_streak_start_ms_ = 0;
-
-        if (in_alert_noface_) {
-            if (face_streak_start_ms_ == 0) face_streak_start_ms_ = ts_ms;
-            if (ts_ms - face_streak_start_ms_ >= (uint64_t)(cfg_.recover_after_noface_s * 1000.0)) {
-                if (cfg_.callback) {
-                    cfg_.callback(json{
-                        {"event","recovered"},
-                        {"from","noface"},
-                        {"since_ms", face_streak_start_ms_},
-                        {"until_ms", ts_ms},
-                        {"duration_ms", ts_ms - face_streak_start_ms_}
-                    });
-                }
-                in_alert_noface_ = false;
-                face_streak_start_ms_ = 0;
-            }
-        }
+    // (14) 상태기계에 위임
+    auto events = sm_.update(face_present, eyes_open, drowsy_now, ts_ms);
+    if (cfg_.callback) {
+        for (auto& ev : events) cfg_.callback(ev);
     }
 }
 
 // ===== flush_block =====
 void EyesDetector::flush_block() {
-    if (current_block_idx_ == -1 || cur_.total_frames == 0) return;
+    if (current_block_idx_ == -1) return;
 
     const uint64_t block_len_ms = (uint64_t)(cfg_.block_seconds * 1000.0);
+
+    // cur_에 프레임이 없고, 아직 push되지 않은 경우는 skip
+    if (cur_.total_frames == 0) {
+        // 그래도 블록 경계는 갱신
+        cur_ = BlockAgg{};
+        return;
+    }
+
     cur_.end_ms = (uint64_t)(current_block_idx_ + 1) * block_len_ms;
 
-    if (cur_.noface_frames >= cur_.total_frames * 0.8) {
+    if (cur_.total_frames > 0 &&
+        cur_.noface_frames >= (int)std::ceil(cur_.total_frames * cfg_.noface_ratio_threshold)) { // (15)
         cur_.label = "NOFACE";
     } else {
-        double open_ratio = (double)cur_.open_frames / cur_.total_frames;
+        double open_ratio = (cur_.total_frames > 0)
+            ? (double)cur_.open_frames / cur_.total_frames : 0.0;
         cur_.label = (open_ratio >= cfg_.block_open_threshold) ? "OPEN" : "NOT_OPEN";
     }
 
     blocks_.push_back(cur_);
+    // 다음을 위한 초기화
+    cur_ = BlockAgg{};
 }
 
 // ===== make_result =====
 json EyesDetector::make_result() const {
-    int total_frames = 0, total_open = 0, total_closed = 0, total_noface = 0;
+    long long total_frames = 0, total_open = 0, total_closed = 0, total_noface = 0;
     int open_blocks = 0, notopen_blocks = 0, noface_blocks = 0;
 
     for (auto& b : blocks_) {
@@ -248,7 +352,7 @@ json EyesDetector::make_result() const {
     }
 
     const double frame_open_ratio = (total_frames > 0)
-        ? (double)total_open / total_frames : 0.0;
+        ? (double)total_open / (double)total_frames : 0.0;
 
     json result;
     result["summary"] = {
@@ -286,20 +390,20 @@ json EyesDetector::make_result() const {
 void EyesDetector::print_eye_status(const json& j) const {
     static bool header_printed = false;
     if (!header_printed) {
-        std::cout << std::fixed << std::setprecision(3);
-        std::cout << std::setw(12) << "ts(ms)"
-                  << std::setw(10) << "seq"
-                  << std::setw(15) << "Left"
-                  << std::setw(20) << "Right"
-                  << std::endl;
+        std::cout << "ts(ms)\tseq\tLeft\t\tRight\t\tproc(ms)\n";
         header_printed = true;
     }
 
+    uint64_t ts   = j.value("client_ts", 0ULL);
+    uint64_t seq  = j.value("seq", 0ULL);
+    int proc_ms   = j.value("proc_ms", 0);
+
     if (j.value("no_face", false)) {
-        std::cout << std::setw(12) << j.value("client_ts", 0ULL)
-                  << std::setw(10) << j.value("seq", 0ULL)
-                  << std::setw(15) << (YELLOW "NOFACE" RESET)
-                  << std::setw(20) << (YELLOW "NOFACE" RESET)
+        std::cout << ts << "\t"
+                  << seq << "\t"
+                  << YELLOW "NOFACE" RESET << "\t"
+                  << YELLOW "NOFACE" RESET << "\t"
+                  << proc_ms
                   << std::endl;
         return;
     }
@@ -309,17 +413,18 @@ void EyesDetector::print_eye_status(const json& j) const {
     bool left_closed  = j.value("left_closed", false);
     bool right_closed = j.value("right_closed", false);
 
-    std::string left_state  = left_closed  ? (RED "close" RESET) : (GREEN "open " RESET);
-    std::string right_state = right_closed ? (RED "close" RESET) : (GREEN "open " RESET);
+    std::string left_txt  = left_closed  ? (RED "close" RESET) : (GREEN "open " RESET);
+    std::string right_txt = right_closed ? (RED "close" RESET) : (GREEN "open " RESET);
 
     std::ostringstream l, r;
-    l << left_state << "(" << std::fixed << std::setprecision(3) << left << ")";
-    r << right_state << "(" << std::fixed << std::setprecision(3) << right << ")";
+    l << left_txt  << "(" << std::fixed << std::setprecision(3) << left  << ")";
+    r << right_txt << "(" << std::fixed << std::setprecision(3) << right << ")";
 
-    std::cout << std::setw(12) << j.value("client_ts", 0ULL)
-              << std::setw(10) << j.value("seq", 0ULL)
-              << std::setw(15) << l.str()
-              << std::setw(20) << r.str()
+    std::cout << ts << "\t"
+              << seq << "\t"
+              << l.str() << "\t"
+              << r.str() << "\t"
+              << proc_ms
               << std::endl;
 }
 
@@ -327,24 +432,24 @@ void EyesDetector::print_eye_status(const json& j) const {
 void print_result(const json& result) {
     auto s = result["summary"];
     std::cout << "\n========== SUMMARY ==========\n";
-    std::cout << "Blocks: " << s["blocks"]
-              << " (OPEN=" << s["open_blocks"]
-              << ", NOT_OPEN=" << s["notopen_blocks"]
-              << ", NOFACE=" << s["noface_blocks"] << ")\n";
-    std::cout << "Frames: total=" << s["total_frames"]
-              << ", open=" << s["total_open"]
-              << ", closed=" << s["total_closed"]
-              << ", no_face=" << s["total_noface"] << "\n";
+    std::cout << "Blocks: " << (int)s["blocks"]
+              << " (OPEN=" << (int)s["open_blocks"]
+              << ", NOT_OPEN=" << (int)s["notopen_blocks"]
+              << ", NOFACE=" << (int)s["noface_blocks"] << ")\n";
+    std::cout << "Frames: total=" << (long long)s["total_frames"]
+              << ", open=" << (long long)s["total_open"]
+              << ", closed=" << (long long)s["total_closed"]
+              << ", no_face=" << (long long)s["total_noface"] << "\n";
     std::cout << "Overall OPEN ratio (frame-based): "
               << std::fixed << std::setprecision(3)
               << (double)s["frame_open_ratio"] << "\n";
 
     std::cout << "\n[Per-block]\n";
-    std::cout << " start_ms ~ end_ms | label | frames(open/closed/noface) | open_ratio\n";
+    std::cout << " start_ms ~ end_ms | label    | frames(open/closed/noface) | open_ratio\n";
 
     for (auto& b : result["per_block"]) {
-        std::cout << " " << std::setw(7) << (int)b["start_ms"]
-                  << " ~ " << std::setw(7) << (int)b["end_ms"]
+        std::cout << " " << std::setw(7) << (uint64_t)b["start_ms"]
+                  << " ~ " << std::setw(7) << (uint64_t)b["end_ms"]
                   << " | " << std::setw(8) << (std::string)b["label"]
                   << " | " << (int)b["total_frames"]
                   << " (" << (int)b["open_frames"]
