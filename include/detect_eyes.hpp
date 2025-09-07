@@ -40,6 +40,23 @@ public:
 
         std::function<void(const json&)> callback = nullptr;
     };
+    struct BlockAgg {
+        uint64_t start_ms = 0;
+        uint64_t end_ms   = 0;
+        int total_frames  = 0;
+        int open_frames   = 0;
+        int closed_frames = 0;
+        int noface_frames = 0;
+        std::string label = "NO_CAMERA";
+        std::uint64_t duration_ms() const {
+            return (end_ms >= start_ms) ? (end_ms - start_ms) : 0ULL;
+        }
+        double open_ratio() const {
+            return (total_frames > 0)
+                ? static_cast<double>(open_frames) / static_cast<double>(total_frames)
+                : 0.0;
+        }
+    };
     explicit EyesDetector(const Settings& cfg);
     ~EyesDetector();
 
@@ -50,15 +67,6 @@ public:
     json snapshot(bool include_current_block = true);
     static void print_result(const json& result);
 private:
-    struct BlockAgg {
-        uint64_t start_ms = 0;
-        uint64_t end_ms   = 0;
-        int total_frames  = 0;
-        int open_frames   = 0;
-        int closed_frames = 0;
-        int noface_frames = 0;
-        std::string label;
-    };
 
     // (14) 상태기계: drowsy / noface 전이 관리
     struct StateMachine {
@@ -130,3 +138,26 @@ private:
     std::chrono::steady_clock::time_point t0_;
     uint64_t seq_ = 0;
 };
+
+inline void to_json(json& j, const EyesDetector::BlockAgg& b) {
+    j = json{
+        {"start_ms",      b.start_ms},
+        {"end_ms",        b.end_ms},
+        {"label",         b.label},
+        {"total_frames",  b.total_frames},
+        {"open_frames",   b.open_frames},
+        {"closed_frames", b.closed_frames},
+        {"noface_frames", b.noface_frames},
+        {"open_ratio",    b.open_ratio()} // 계산 필드지만 조회 편의상 함께 내보냄
+    };
+}
+
+inline void from_json(const json& j, EyesDetector::BlockAgg& b) {
+    b.start_ms      = j.value("start_ms",      0ULL);
+    b.end_ms        = j.value("end_ms",        0ULL);
+    b.label         = j.value("label",         std::string{"NO_CAMERA"});
+    b.total_frames  = j.value("total_frames",  0);
+    b.open_frames   = j.value("open_frames",   0);
+    b.closed_frames = j.value("closed_frames", 0);
+    b.noface_frames = j.value("noface_frames", 0);
+}
