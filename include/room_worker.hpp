@@ -20,8 +20,16 @@ public:
 public Q_SLOTS:
     bool initialize();
     void dystroy();
+
+    void login(const QString& id, const QString& pwd, int timeoutMs = 8000);
+    void createRoom(const QString& roomId, int timeoutMs = 8000);
     void join(QString roomId, QString userId, int timeoutMs = 8000);
     void leave(int timeoutMs = 8000);
+
+    void lessonStart(int timeoutMs = 8000);
+    void lessonEnd(int timeoutMs = 8000);
+    void logBackup(int timeoutMs = 8000);
+    void logComplete(int timeoutMs = 8000);
 
     // 미디어 장치 및 발행
     void refreshDevices();
@@ -43,7 +51,7 @@ public Q_SLOTS:
     void getOnlineUsers(int timeoutMs=8000);
 
 Q_SIGNALS:
-    void joined(QString roomId, QString userId);
+    void joined(QString roomId, QString userId, bool isCreator);
     void left();
 
     void transportStateChanged(QString kind, QString state);
@@ -68,16 +76,22 @@ Q_SIGNALS:
     void publishingStarted();
     void publishingStopped();
     void localVideotrackReady(void* track);
-
+    void logCompl(QJsonObject log);
+    void lessonStarted(const uint64_t);
+    void lessonEnded(const uint64_t, const uint64_t);
     void errorOccurred(QString message);
+    void errorCode(QJsonObject message);
 
 private:
     std::unique_ptr<RoomClient> core_{nullptr};
     std::unique_ptr<LocalTrackManager> local_{nullptr}; // 선택
+    std::shared_ptr<EyesDetector> idect_{nullptr};
     QString roomId_, userId_, baseUrl_;
     // For publishing
     std::string videoProducerId_, audioProducerId_;
     int localGroupId_ = -1;
     rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> localVideoTrack_;
     rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> localAudioTrack_;
+    uint64_t lesson_start_server_ts = 0;
+    bool isCreator = false;
 };

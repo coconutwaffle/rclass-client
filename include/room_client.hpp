@@ -50,7 +50,9 @@ public:
     using GroupCreateCallback   = std::function<void(const GroupUpdateData&)>;
     using GroupEditCallback     = std::function<void(const GroupUpdateData&)>;
     using GroupDeleteCallback   = std::function<void(int groupId)>;
-
+    using LogComplCallback      = std::function<void(const json &)>;
+    using LessonStarted         = std::function<void(const uint64_t)>;
+    using LessonEnded           = std::function<void(const uint64_t, const uint64_t)>;
     struct Callbacks {
         ChatReceivedCallback  onChatRecved;
         TransportCallback     onTransportState;
@@ -58,6 +60,9 @@ public:
         GroupCreateCallback   onGroupCreate;
         GroupEditCallback     onGroupEdit;
         GroupDeleteCallback   onGroupDelete;
+        LogComplCallback      onLogCompl;
+        LessonStarted         onLessonStart;
+        LessonEnded           onLessonEnd;
 
         Callbacks()
             : onChatRecved([](const ChatMessage&) {}),
@@ -65,7 +70,10 @@ public:
               onClose([](sio::client::close_reason const&) {}),
               onGroupCreate([](const GroupUpdateData&){}),
               onGroupEdit([](const GroupUpdateData&){}),
-              onGroupDelete([](int){})
+              onGroupDelete([](int){}),
+              onLogCompl([](const json&) {}),
+              onLessonStart([](const uint64_t) {}),
+              onLessonEnd([](const uint64_t, const uint64_t) {})
         {}
     };
 
@@ -75,7 +83,14 @@ public:
 
     ~RoomClient();
 
-    void join(const std::string& roomId, const std::string& userId, int timeoutMs = 8000);
+    void login(const std::string& id, const std::string& pwd, int timeoutMs = 8000);
+    void createRoom(const std::string& roomId, int timeoutMs = 8000);
+    void join(const std::string& roomId, const std::string& userId, bool &isCreator, int timeoutMs = 8000);
+    void lessonStart(int timeoutMs = 8000);
+    void lessonEnd(int timeoutMs = 8000);
+    void logBackup(const json& log, int timeoutMs = 8000);
+    void logComplete(const json& log, int timeoutMs = 8000);
+
     std::string startProducing(rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> track, int timeoutMs = 8000);
     void stopProducing(const std::string& producerId);
 
@@ -114,6 +129,7 @@ private:
     std::string currentRoomId;
     std::string currentUserId;
     std::atomic<bool> need_init{true};
+    bool creator = false;
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::ChatMessage, seq, msgId, msg, mode, from, send_to)

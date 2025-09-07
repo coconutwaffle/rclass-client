@@ -58,7 +58,37 @@ bool RoomWorker::initialize()
             std::cout << "onGroupDelete groupId=" << groupId << std::endl;
             Q_EMIT groupDeleted(groupId);
         };
-
+        cbs.onLogCompl = [this](const json& j){
+            LOGI("room_worker", "onLogCompl: " << j.dump());
+            QJsonObject log;
+            log["dummy"] = QString::fromStdString("dummy data");
+            //TODO log 해석코드
+            Q_EMIT logCompl(log);
+        };
+        cbs.onLessonStart = [this](const uint64_t start_ts)
+        {
+            LOGI("room_worker", "lesson start: " << start_ts);
+            try
+            {
+                this->idect_->start();
+            }
+            catch(const std::exception& e)
+            {
+                LOGE("room_worker", "lesson start: "<< e.what());
+            }
+        };
+        cbs.onLessonEnd = [this](const uint64_t start_ts, const uint64_t end_ts)
+        {
+            LOGI("room_worker", "lesson start: " << start_ts << "end: " << end_ts);
+            try
+            {
+                this->idect_->end();
+            }
+            catch(const std::exception& e)
+            {
+                LOGE("room_worker", "lesson end: "<< e.what());
+            }
+        };
         core_ = std::make_unique<RoomClient>(baseUrl_.toStdString(), 5000, cbs);
         std::random_device rd;  // 하드웨어 기반 시드
         std::mt19937 gen(rd()); // Mersenne Twister 엔진
@@ -88,15 +118,116 @@ void RoomWorker::dystroy()
     core_.reset();
     local_.reset();
 }
+void RoomWorker::login(const QString& roomId, const QString& userId, int timeoutMs)
+{
+    try
+    {
+        core_->login(roomId.toStdString(), userId.toStdString(), timeoutMs);
+    }
+    catch (const std::exception &e)
+    {
+        LOGE("RoomWorker", "login: " << e.what());
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("login");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+}
+void RoomWorker::createRoom(const QString& roomId, int timeoutMs)
+{
+    try
+    {
+        core_->createRoom(roomId.toStdString(), timeoutMs);
+    }
+    catch(const std::exception& e)
+    {
+        LOGE("RoomWorker", "createRoom: " << e.what());
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("createRoom");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+    
+}
 
+
+void RoomWorker::lessonStart(int timeoutMs)
+{
+    try
+    {
+        core_->lessonStart(timeoutMs);
+    }
+    catch(const std::exception& e)
+    {
+        LOGE("RoomWorker", "lessonStart: " << e.what());
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("lessonStart");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+}
+void RoomWorker::lessonEnd(int timeoutMs)
+{
+    try
+    {
+        core_->lessonEnd(timeoutMs);
+    }
+    catch(const std::exception& e)
+    {
+        LOGE("RoomWorker", "lessonEnd: " << e.what());
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("llessonEnd");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+    
+}
+void RoomWorker::logBackup(int timeoutMs)
+{
+    try
+    {
+        core_->logBackup(idect_->snapshot(), timeoutMs);
+    }
+    catch(const std::exception& e)
+    {
+        LOGE("RoomWorker", "logBackup: " << e.what());
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("logBackup");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+    
+}
+void RoomWorker::logComplete(int timeoutMs)
+{
+    try
+    {
+        core_->logComplete(idect_->end(), timeoutMs);
+    }
+    catch(const std::exception& e)
+    {
+        LOGE("RoomWorker", "logComplete: " << e.what());
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("logComplete");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+    
+}
 void RoomWorker::join(QString roomId, QString userId, int timeoutMs)
 {
     try
     {
-        core_->join(roomId.toStdString(), userId.toStdString(), timeoutMs);
+        core_->join(roomId.toStdString(), userId.toStdString(), isCreator, timeoutMs);
         roomId_ = roomId;
         userId_ = userId;
-        Q_EMIT joined(roomId_, userId_);
+        Q_EMIT joined(roomId_, userId_, isCreator);
     }
     catch (const std::exception &e)
     {

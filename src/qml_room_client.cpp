@@ -54,11 +54,11 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
 
     connect(worker_, &RoomWorker::joined, this, [this](QString r, QString u){
         joined_ = true; roomId_ = r; userId_ = u;
-        Q_EMIT joinedChanged(); Q_EMIT roomIdChanged(); Q_EMIT userIdChanged();
+        Q_EMIT joinedChanged(); Q_EMIT roomIdChanged(); Q_EMIT userIdChanged(); Q_EMIT isCreatorChanged();
     });
     connect(worker_, &RoomWorker::left, this, [this](){
         joined_ = false; roomId_.clear(); userId_.clear();
-        Q_EMIT joinedChanged(); Q_EMIT roomIdChanged(); Q_EMIT userIdChanged();
+        Q_EMIT joinedChanged(); Q_EMIT roomIdChanged(); Q_EMIT userIdChanged(); Q_EMIT isCreatorChanged();
     });
 
     bool ok;

@@ -36,6 +36,7 @@ class QmlRoomClient : public QObject {
     Q_PROPERTY(bool joined READ joined NOTIFY joinedChanged)
     Q_PROPERTY(QString roomId READ roomId NOTIFY roomIdChanged)
     Q_PROPERTY(QString userId READ userId NOTIFY userIdChanged)
+    Q_PROPERTY(bool isCreator READ isCreator NOTIFY userIdChanged)
     Q_PROPERTY(QVariantList videoDevices READ videoDevices NOTIFY videoDevicesChanged)
     Q_PROPERTY(QVariantList audioDevices READ audioDevices NOTIFY audioDevicesChanged)
     Q_PROPERTY(bool publishing READ publishing NOTIFY publishingChanged)
@@ -61,6 +62,7 @@ public:
     Q_INVOKABLE void refreshOnline();
 
     bool joined() const { return joined_; }
+    bool isCreator() const { return isCreator_; }
     QString roomId() const { return roomId_; }
     QString userId() const { return userId_; }
     QVariantList videoDevices() const { return videoDevices_; }
@@ -70,6 +72,7 @@ public:
 Q_SIGNALS:
     void chatHistory(int startSeq, int endSeq);
     void joinedChanged();
+    void isCreatorChanged();
     void roomIdChanged();
     void userIdChanged();
     void groupsReset(QJsonArray groups);
@@ -105,4 +108,5 @@ private:
     QString roomId_, userId_;
     QVariantList videoDevices_, audioDevices_;
     bool publishing_ = false;
+    bool isCreator_ = false;
 };

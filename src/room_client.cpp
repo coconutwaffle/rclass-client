@@ -106,11 +106,14 @@ RoomClient::RoomClient(const std::string& base_url,
     callbacks_.onGroupCreate = callbacks.onGroupCreate ? callbacks.onGroupCreate : [](const GroupUpdateData&){};
     callbacks_.onGroupEdit = callbacks.onGroupEdit ? callbacks.onGroupEdit : [](const GroupUpdateData&){};
     callbacks_.onGroupDelete = callbacks.onGroupDelete ? callbacks.onGroupDelete : [](int){};
+    callbacks_.onLogCompl = callbacks.onLogCompl ? callbacks.onLogCompl : [](const json&) {};
+    callbacks_.onLessonStart = callbacks.onLessonStart ? callbacks.onLessonStart : [](const uint64_t){};
+    callbacks_.onLessonEnd = callbacks.onLessonEnd ? callbacks.onLessonEnd :[](const uint64_t, const uint64_t){};
 
     bool expected = true;
     if (need_init.compare_exchange_strong(expected, false))
     {
-        Initialize();
+        mediasoupclient::Initialize();
     }
     requester = std::make_unique<SioRequester>(base_url, connectTimeoutMs,
         [this](sio::client::close_reason const& reason) {
@@ -154,6 +157,15 @@ RoomClient::RoomClient(const std::string& base_url,
                 LOGE("RoomClient", "Error parsing chat message: " << e.what());
             }
         });
+    requester->on("log_all_complete",
+        [this](const json& j) {
+            try {
+                if(this->callbacks_.onLogCompl)
+                    this->callbacks_.onLogCompl(j);
+            } catch (const std::exception& e) {
+                LOGE("RoomClient", "Error parsing log message: " << e.what());
+            }
+        });
 }
 
 RoomClient::~RoomClient() {
@@ -165,7 +177,7 @@ RoomClient::~RoomClient() {
     }
 }
 
-void RoomClient::join(const std::string& roomId, const std::string& userId, int timeoutMs) {
+void RoomClient::join(const std::string& roomId, const std::string& userId,  bool &isCreator, int timeoutMs) {
     if (roomId.empty() || userId.empty())
         throw std::invalid_argument("Room ID and User ID are required");
 
@@ -187,6 +199,17 @@ void RoomClient::join(const std::string& roomId, const std::string& userId, int 
 
     currentRoomId = roomId;
     currentUserId = userId;
+    if (joinResp.contains("creator"))
+    {
+        if (joinResp.at("creator").is_boolean())
+        {
+            creator = joinResp.at("creator").get<bool>();
+        } else
+        {
+            LOGE("room_client", "join_room pares error: "<< joinResp.at("creator").dump());
+        }
+    }
+    isCreator = creator;
     // 초기 그룹 목록은 필요 시 getGroups()를 통해 별도 조회
     // json groupsJson = getGroups(timeoutMs);
 }
@@ -407,4 +430,54 @@ void RoomClient::createTransports(int timeoutMs) {
             )
         );
     }
+}
+
+void RoomClient::login(const std::string& id, const::std::string& pwd, int timeoutMs)
+{
+    json res = requester->request("login", {{"id", id}, {"pwd", pwd}}, timeoutMs).get();
+    LOGI("login", res.dump());
+}
+void RoomClient::createRoom(const std::string&roomId, int timeoutMs)
+{
+    json res = requester->request("createRoom", {{"roomId", roomId}}, timeoutMs).get();
+    LOGI("createroom", res.dump());
+}
+
+void RoomClient::lessonStart(int timeoutMs)
+{
+    json paylaod = {};
+    json res = requester->request("lesson_start", paylaod, timeoutMs).get();
+    LOGI("lessonStart", res.dump());
+}
+void RoomClient::lessonEnd(int timeoutMs)
+{
+    json paylaod = {};
+    json res = requester->request("lesson_end", paylaod, timeoutMs).get();
+    LOGI("lessonEnd", res.dump());
+
+}
+void RoomClient::logBackup(const json& log, int timeoutMs)
+{
+    json res = requester->request("log_backup", log, timeoutMs).get();
+    if(res.contains("join_ts"))
+    {
+        LOGI("log backup", "join_ts: " << res.at("join_ts").dump());
+    }
+    else
+    {
+        LOGE("log backup", "join_ts not found");
+    }
+}
+void RoomClient::logComplete(const json& log, int timeoutMs)
+{
+    json res = requester->request("log_complete", log, timeoutMs).get();
+    if(res.contains("full_log"))
+    {
+        LOGI("log backup", "full_log: " << res.at("full_log").dump());
+    }
+    else
+    {
+        LOGE("log backup", "full_log not found");
+    }
+
 }
