@@ -7,6 +7,7 @@
 #include "room_client.hpp"        // 기존 RoomClient
 #include "LocalTrackManager.hpp"  // 로컬 트랙(선택)
 #include "video_track_renderer.hpp"
+#include <detect_eyes.hpp>
 
 namespace webrtc {
     class MediaStreamTrackInterface;

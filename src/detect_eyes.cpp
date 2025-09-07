@@ -189,6 +189,7 @@ EyesDetector::EyesDetector(const Settings& cfg) : cfg_(cfg) {
     sm_.recover_after_drowsy_ms = cfg_.recover_after_drowsy_s * 1000.0;
     sm_.recover_after_noface_ms = cfg_.recover_after_noface_s * 1000.0;
     launch_server_();
+    std::cout << "Eye server setup" << std::endl;
 }
 
 EyesDetector::~EyesDetector() {
@@ -499,19 +500,8 @@ json EyesDetector::make_result() const {
     };
 
     json arr = json::array();
-    for (auto& b : blocks_) {
-        double r = (b.total_frames > 0)
-            ? (double)b.open_frames / (double)b.total_frames : 0.0;
-        arr.push_back({
-            {"start_ms", b.start_ms},
-            {"end_ms", b.end_ms},
-            {"label", b.label},
-            {"total_frames", b.total_frames},
-            {"open_frames", b.open_frames},
-            {"closed_frames", b.closed_frames},
-            {"noface_frames", b.noface_frames},
-            {"open_ratio", r}
-        });
+    for (const auto& b : blocks_) {
+        arr.push_back(b);
     }
     result["per_block"] = arr;
     return result;
@@ -592,7 +582,7 @@ void EyesDetector::print_result(const json& result) {
                   << " | " << std::fixed << std::setprecision(3)
                   << (double)b["open_ratio"] << "\n";
     }
-    std::cout << "=============================\n";
+    std::cout << "=============================" << std::endl;
 }
 
 void EyesDetector::nocamera_loop() {
@@ -719,18 +709,7 @@ json EyesDetector::make_result_nolock(bool include_current_block) const {
 
     json arr = json::array();
     for (const auto& b : tmp) {
-        double r = (b.total_frames > 0)
-            ? (double)b.open_frames / (double)b.total_frames : 0.0;
-        arr.push_back({
-            {"start_ms", b.start_ms},
-            {"end_ms", b.end_ms},
-            {"label", b.label},
-            {"total_frames", b.total_frames},
-            {"open_frames", b.open_frames},
-            {"closed_frames", b.closed_frames},
-            {"noface_frames", b.noface_frames},
-            {"open_ratio", r}
-        });
+        arr.push_back(b);
     }
     result["per_block"] = arr;
     return result;

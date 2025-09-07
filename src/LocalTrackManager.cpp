@@ -27,7 +27,7 @@
 
 class OpenCvTrackSource : public webrtc::VideoTrackSource {
 public:
-    static rtc::scoped_refptr<OpenCvTrackSource> Create(int device_index, int width, int height, int fps) {
+    static rtc::scoped_refptr<OpenCvTrackSource> Create(int device_index, int width, int height, int fps, std::shared_ptr<EyesDetector> idect) {
         auto cap = std::make_unique<cv::VideoCapture>(device_index);
         if (!cap->isOpened()) {
             LOGE("OpenCvTrackSource", "Failed to open camera with index: " << device_index);
@@ -37,7 +37,7 @@ public:
         cap->set(cv::CAP_PROP_FRAME_HEIGHT, height);
         cap->set(cv::CAP_PROP_FPS, fps);
 
-        return rtc::make_ref_counted<OpenCvTrackSource>(std::move(cap), width, height, fps);
+        return rtc::make_ref_counted<OpenCvTrackSource>(std::move(cap), width, height, fps, idect);
     }
 
     // rtc::VideoSourceInterface<webrtc::VideoFrame> implementation
@@ -51,14 +51,15 @@ public:
     }
 
 protected:
-    explicit OpenCvTrackSource(std::unique_ptr<cv::VideoCapture> cap, int width, int height, int fps)
+    explicit OpenCvTrackSource(std::unique_ptr<cv::VideoCapture> cap, int width, int height, int fps, std::shared_ptr<EyesDetector> idect)
         : webrtc::VideoTrackSource(/*remote=*/false),
           cap_(std::move(cap)),
           width_(width),
           height_(height),
           fps_(fps),
           running_(true),
-          buffer_pool_(/*zero_initialize=*/false, /*max_number_of_buffers=*/16) {
+          buffer_pool_(/*zero_initialize=*/false, /*max_number_of_buffers=*/16),
+          idect_(idect) {
         capture_thread_ = std::thread(&OpenCvTrackSource::CaptureThread, this);
         LOGI("OpenCvTrackSource", "Capture thread started for camera");
     }
@@ -78,6 +79,9 @@ private:
             if (!cap_->read(frame) || frame.empty()) {
                 LOGE("OpenCvTrackSource", "Failed to read frame from camera");
                 continue;
+            }
+            if (idect_) {
+                idect_->onframe(frame);
             }
             if (!frame.isContinuous()) frame = frame.clone();
             
@@ -115,6 +119,7 @@ private:
     std::thread capture_thread_;
     rtc::VideoBroadcaster broadcaster_;
     webrtc::VideoFrameBufferPool buffer_pool_;
+    std::shared_ptr<EyesDetector> idect_;
 };
 
 
@@ -197,7 +202,7 @@ private:
 };
 
 // 생성자
-LocalTrackManager::LocalTrackManager()
+LocalTrackManager::LocalTrackManager(std::shared_ptr<EyesDetector> idect) : idect_(idect)
 {
   network_thread = rtc::Thread::CreateWithSocketServer();
   worker_thread = rtc::Thread::Create();
@@ -299,7 +304,7 @@ rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> LocalTrackManager::GetTrac
       const int fps = 30;
 
       rtc::scoped_refptr<OpenCvTrackSource> video_source =
-          OpenCvTrackSource::Create(index, width, height, fps);
+          OpenCvTrackSource::Create(index, width, height, fps, idect_);
 
       if (!video_source)
       {

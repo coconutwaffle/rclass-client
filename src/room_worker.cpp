@@ -1,6 +1,7 @@
 #include "room_worker.hpp"
 #include <QJsonDocument>
 #include <QThread>
+#include <random>
 #include "video_track_renderer.hpp" // webrtc VideoTrack → QVideoSink
 #include <log.hpp>
 RoomWorker::RoomWorker(const QString &baseUrl, QObject *parent)
@@ -59,7 +60,17 @@ bool RoomWorker::initialize()
         };
 
         core_ = std::make_unique<RoomClient>(baseUrl_.toStdString(), 5000, cbs);
-        local_ = std::make_unique<LocalTrackManager>();
+        std::random_device rd;  // 하드웨어 기반 시드
+        std::mt19937 gen(rd()); // Mersenne Twister 엔진
+        std::uniform_real_distribution<double> dist(0.0, 1.0);
+        EyesDetector::Settings cfg;
+        cfg.realtime_log = false;
+        cfg.pipe_base = cfg.pipe_base + std::to_string(dist(gen));
+        cfg.callback = [](const json& ev) {
+            std::cout << "[CALLBACK] " << ev.dump() << std::endl;
+        };
+        idect_ = std::make_shared<EyesDetector>(cfg);
+        local_ = std::make_unique<LocalTrackManager>(idect_);
         return true;
     }
     catch (const std::exception &e)

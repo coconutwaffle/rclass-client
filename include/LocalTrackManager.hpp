@@ -13,6 +13,8 @@
 // Local / Export
 #include <export_api.hpp>
 #include <opencv2/opencv.hpp>
+#include <detect_eyes.hpp>
+#include <memory>
 
 struct DeviceInfo {
     std::string name;
@@ -34,7 +36,7 @@ public:
         WebRTC
     };
 
-    LocalTrackManager();
+    LocalTrackManager(std::shared_ptr<EyesDetector> idect);
 
     // 디바이스 목록 출력
     std::vector<DeviceInfo> getVideoDevices(VideoDeviceType type = VideoDeviceType::All);
@@ -56,4 +58,5 @@ private:
     std::vector<std::string> ListAudioDevices();
     std::vector<std::string> ListVideoDevices();
     std::vector<std::string> ListOpenCvVideoDevices();
+    std::shared_ptr<EyesDetector> idect_;
 };
