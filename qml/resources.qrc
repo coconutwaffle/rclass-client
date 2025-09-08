@@ -7,5 +7,6 @@
         <file>MediaView.qml</file>
         <file>MainView.qml</file>
         <file>PublishView.qml</file>
+        <file>LessonControls.qml</file>
     </qresource>
 </RCC>

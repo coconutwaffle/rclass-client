@@ -88,6 +88,7 @@ public:
     void join(const std::string& roomId, const std::string& userId, bool &isCreator, int timeoutMs = 8000);
     void lessonStart(int timeoutMs = 8000);
     void lessonEnd(int timeoutMs = 8000);
+    std::string lessonState(int timeoutMs = 8000);
     void logBackup(const json& log, int timeoutMs = 8000);
     void logComplete(const json& log, int timeoutMs = 8000);
 

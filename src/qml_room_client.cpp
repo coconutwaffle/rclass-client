@@ -73,6 +73,7 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
         roomId_ = r; userId_ = u;
         setJoining(false);
         setLastError(QString());
+        setCreator(isCreator);
         Q_EMIT roomIdChanged();
         Q_EMIT userIdChanged();
         Q_EMIT isCreatorChanged();
@@ -161,3 +162,34 @@ void QmlRoomClient::stopPublishing() {
     QMetaObject::invokeMethod(worker_, "stopPublishing", Qt::QueuedConnection);
 }
 
+
+void QmlRoomClient::lessonStart(){
+    QMetaObject::invokeMethod(worker_, "lessonStart", Qt::QueuedConnection);
+}
+void QmlRoomClient::lessonEnd(){
+    QMetaObject::invokeMethod(worker_, "lessonEnd", Qt::QueuedConnection);
+}
+
+QString QmlRoomClient::lessonState() {
+    QString state{"invoke failed"}; // 기본값
+    
+    try {
+        bool ok = QMetaObject::invokeMethod(
+            worker_,
+            "lessonState",
+            Qt::BlockingQueuedConnection,
+            Q_RETURN_ARG(QString, state),
+            Q_ARG(int, 2000)   // timeoutMs 전달
+        );
+
+        if (!ok) {
+            return QStringLiteral("invoke failed");
+        }
+    }
+    catch (const std::exception &e) {
+        LOGE("QML client", "lessonState exception: " << e.what());
+        return QStringLiteral("exception");
+    }
+
+    return state;
+}

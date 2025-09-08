@@ -21,24 +21,25 @@ Rectangle {
 
             delegate: Rectangle {
                 width: parent.width
-                height: content.height + 10
-                color: model.userId === QmlRoomClient.userId ? "#e0f0ff" : "#f0f0f0"
+                height: content.implicitHeight + 10
                 radius: 5
-                
-                ColumnLayout {
+                color: userId === QmlRoomClient.userId ? "#e0f0ff" : "#f0f0f0"
+
+                Column {
                     id: content
                     width: parent.width
+                    spacing: 2
 
                     Text {
-                        text: model.userId
+                        text: userId
                         font.bold: true
                         color: "#333"
                     }
                     Text {
-                        text: model.message
+                        text: message
                         wrapMode: Text.WordWrap
+                        width: parent.width
                         color: "#555"
-                        Layout.fillWidth: true
                     }
                 }
             }

@@ -27,6 +27,7 @@ public Q_SLOTS:
     void leave(int timeoutMs = 8000);
 
     void lessonStart(int timeoutMs = 8000);
+    QString lessonState(int timeoutMs = 8000);
     void lessonEnd(int timeoutMs = 8000);
     void logBackup(int timeoutMs = 8000);
     void logComplete(int timeoutMs = 8000);

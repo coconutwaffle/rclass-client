@@ -185,6 +185,11 @@ Rectangle {
                 Layout.fillWidth: true
             }
 
+            LessonControls {
+                Layout.fillWidth: true
+                client: QmlRoomClient
+            }
+
             ChatView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true

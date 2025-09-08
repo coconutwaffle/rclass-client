@@ -5,6 +5,7 @@
 #include <QThread>
 #include <objbase.h>
 #include <qml_group.hpp>
+#include <log.hpp>
 
 class RoomWorker;
 namespace webrtc { class MediaStreamTrackInterface; }
@@ -50,6 +51,11 @@ public:
     Q_INVOKABLE void login(const QString& id, const QString& pwd);
     Q_INVOKABLE void join(const QString& roomId, const QString& userId);
     Q_INVOKABLE void leave();
+
+    //lesson
+    Q_INVOKABLE void lessonStart();
+    Q_INVOKABLE void lessonEnd();
+    Q_INVOKABLE QString lessonState();
 
     // Publishing
     Q_INVOKABLE void refreshDevices();
@@ -137,6 +143,7 @@ private:
       Q_EMIT joinedChanged();
     }
     void setCreator(bool t) {
+      LOGI("isCreator", "bool: " << t);
       if (isCreator_ == t) return;
       isCreator_ = t;
       Q_EMIT isCreatorChanged();
