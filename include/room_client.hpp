@@ -129,7 +129,6 @@ private:
     std::string currentRoomId;
     std::string currentUserId;
     std::atomic<bool> need_init{true};
-    bool creator = false;
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::ChatMessage, seq, msgId, msg, mode, from, send_to)

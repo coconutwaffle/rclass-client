@@ -23,7 +23,7 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
     connect(worker_, &RoomWorker::remoteVideoTrackReady, this, [this](QString producerId, void* trackPtr){
         LOGI("qml_room_client.cpp", "remoteVidotrackReady Emit");
         LOGI("qml_room_client.cpp", "producerId" << producerId.toStdString());
-        Q_EMIT remoteVideotrackReady(producerId, reinterpret_cast<qint64>(trackPtr));
+        Q_EMIT remoteVideoTrackReady(producerId, reinterpret_cast<qint64>(trackPtr));
         Q_EMIT consumed(producerId, reinterpret_cast<qint64>(trackPtr));
     });
     connect(worker_, &RoomWorker::devicesRefreshed, this, [this](QVariantList videoDevices, QVariantList audioDevices){
@@ -37,7 +37,17 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
     connect(worker_, &RoomWorker::chatSent, this, &QmlRoomClient::chatSent);
     connect(worker_, &RoomWorker::chatHist, this, &QmlRoomClient::chatHist);
     connect(worker_, &RoomWorker::onlineUsersGot, this, &QmlRoomClient::onlineUsersGot);
-    connect(worker_, &RoomWorker::errorOccurred, this, &QmlRoomClient::errorOccurred);
+    connect(worker_, &RoomWorker::errorCode, this, [this](const QJsonObject& err){
+        // 예: { from, func, what, code }
+        const QString from = err.value("from").toString();
+        const QString func = err.value("func").toString();
+        const QString what = err.value("what").toString();
+        const int code = err.value("code").toInt();
+        setLastError(QStringLiteral("%1::%2 [%3]: %4").arg(from, func).arg(code).arg(what));
+
+        // join() 중 터진 에러라면 joining 해제
+        if (joining_) setJoining(false);
+    });
 
     connect(worker_, &RoomWorker::groupsGot, this, [this](QJsonArray groups){
         Q_EMIT groupsReset(groups);
@@ -52,13 +62,32 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
         Q_EMIT groupDeleted(groupId);
     });
 
-    connect(worker_, &RoomWorker::joined, this, [this](QString r, QString u){
-        joined_ = true; roomId_ = r; userId_ = u;
-        Q_EMIT joinedChanged(); Q_EMIT roomIdChanged(); Q_EMIT userIdChanged(); Q_EMIT isCreatorChanged();
+    connect(worker_, &RoomWorker::loggedIn, this, [this](QString id){
+        setLoggedIn(true);
+        setLoggingIn(false);
+        setLastError(QString());
+        setLoggedInID(id);
+    });
+    connect(worker_, &RoomWorker::joined, this, [this](QString r, QString u, bool isCreator){
+        setJoined(true);
+        roomId_ = r; userId_ = u;
+        setJoining(false);
+        setLastError(QString());
+        Q_EMIT roomIdChanged();
+        Q_EMIT userIdChanged();
+        Q_EMIT isCreatorChanged();
+        LOGI("QML joined",
+            "room: " << r.toStdString()
+                    << " id: " << u.toStdString()
+                    << " creator: " << (isCreator ? "true" : "false"));
     });
     connect(worker_, &RoomWorker::left, this, [this](){
-        joined_ = false; roomId_.clear(); userId_.clear();
-        Q_EMIT joinedChanged(); Q_EMIT roomIdChanged(); Q_EMIT userIdChanged(); Q_EMIT isCreatorChanged();
+        setJoined(false);
+        roomId_.clear(); userId_.clear(); isCreator_ = false;
+        setJoining(false);
+        Q_EMIT roomIdChanged();
+        Q_EMIT userIdChanged();
+        Q_EMIT isCreatorChanged();
     });
 
     bool ok;
@@ -76,7 +105,17 @@ QmlRoomClient::~QmlRoomClient() {
     }
 }
 
+void QmlRoomClient::login(const QString& id, const QString& pwd) {
+    if(loggingIn_) return;
+    setLastError(QString());
+    setLoggingIn(true);
+    QMetaObject::invokeMethod(worker_, "login", Qt::QueuedConnection,
+                              Q_ARG(QString, id), Q_ARG(QString, pwd), Q_ARG(int, 8000));
+}
 void QmlRoomClient::join(const QString& r, const QString& u) {
+    if (joining_) return;
+    setLastError(QString());
+    setJoining(true);
     QMetaObject::invokeMethod(worker_, "join", Qt::QueuedConnection,
                               Q_ARG(QString, r), Q_ARG(QString, u), Q_ARG(int, 8000));
 }
@@ -87,8 +126,8 @@ void QmlRoomClient::consumeVideo(const QString& pid, const QString& kind) {
     QMetaObject::invokeMethod(worker_, "consumeVideo", Qt::QueuedConnection,
                               Q_ARG(QString, pid), Q_ARG(QString, kind), Q_ARG(int, 8000));
 }
-void QmlRoomClient::consumeAudio(const QString& aid, const QString& kind){
-    QMetaObject::invokeMethod(worker_, "consumeVideo", Qt::QueuedConnection,
+void QmlRoomClient::consumeAudio(const QString& aid, const QString& kind) {
+    QMetaObject::invokeMethod(worker_, "consumeAudio", Qt::QueuedConnection,
                               Q_ARG(QString, aid), Q_ARG(QString, kind), Q_ARG(int, 8000));
 }
 void QmlRoomClient::closeConsumer(const QString& cid) {
@@ -122,9 +161,3 @@ void QmlRoomClient::stopPublishing() {
     QMetaObject::invokeMethod(worker_, "stopPublishing", Qt::QueuedConnection);
 }
 
-void QmlRoomClient::setPublishing(bool publishing) {
-    if (publishing_ == publishing)
-        return;
-    publishing_ = publishing;
-    Q_EMIT publishingChanged();
-}

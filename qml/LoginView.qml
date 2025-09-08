@@ -4,65 +4,183 @@ import QtQuick.Layouts
 import Coconut
 
 Rectangle {
+    id: root
     property int preferredWidth: 400
     property int preferredHeight: 300
-    property bool joining: false
-    property string errorMessage: ""
+
+    // 모드 전환: 0=로그인, 1=룸 가입
+    property int mode: 0
+    readonly property bool isLoginMode: mode === 0
+    readonly property bool isJoinMode: mode === 1
 
     width: preferredWidth
     height: preferredHeight
     color: "#f0f0f0"
 
     ColumnLayout {
-        anchors.centerIn: parent
-        spacing: 10
+        anchors.fill: parent
+        anchors.margins: 16
+        spacing: 12
 
-        TextField {
-            id: roomIdField
-            placeholderText: "Room ID"
+        // 상단 전환 탭
+        TabBar {
+            id: tabBar
             Layout.fillWidth: true
-            text: "default-room" // For faster testing
+            currentIndex: root.mode
+            onCurrentIndexChanged: {
+                root.mode = currentIndex
+                if (QmlRoomClient && QmlRoomClient.clearError)
+                    QmlRoomClient.clearError()
+            }
+
+            TabButton { text: "로그인" }
+            TabButton { text: "룸 가입" }
         }
 
-        TextField {
-            id: userIdField
-            placeholderText: "User ID"
+        // 본문
+        StackLayout {
+            id: stack
             Layout.fillWidth: true
-            text: "qml-user" // For faster testing
-        }
+            Layout.fillHeight: true
+            currentIndex: tabBar.currentIndex
 
-        Button {
-            id: joinButton
-            text: joining ? "Joining..." : "Join"
-            enabled: !joining
-            Layout.fillWidth: true
-            onClicked: {
-                if (roomIdField.text && userIdField.text) {
-                    errorMessage = "" // Clear previous error
-                    joining = true
-                    QmlRoomClient.join(roomIdField.text, userIdField.text)
+            // --- 로그인 탭 ---
+            Item {
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: 10
+
+                    // 로그인 상태 표시
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: QmlRoomClient.loggedIn
+                        spacing: 6
+                        Label { text: "로그인됨:" }
+                        Label { text: QmlRoomClient.loggedInID }
+                    }
+
+                    TextField {
+                        id: loginUserField
+                        placeholderText: "아이디 또는 이메일"
+                        Layout.fillWidth: true
+                        enabled: !QmlRoomClient.loggingIn
+                        text: ""
+                        focus: true
+                        Keys.onReturnPressed: loginButton.clicked()
+                        Keys.onEnterPressed: loginButton.clicked()
+                    }
+
+                    TextField {
+                        id: loginPasswordField
+                        placeholderText: "비밀번호"
+                        Layout.fillWidth: true
+                        echoMode: TextInput.Password
+                        enabled: !QmlRoomClient.loggingIn
+                        text: ""
+                        Keys.onReturnPressed: loginButton.clicked()
+                        Keys.onEnterPressed: loginButton.clicked()
+                    }
+
+                    Button {
+                        id: loginButton
+                        Layout.fillWidth: true
+                        text: QmlRoomClient.loggingIn ? "로그인 중..." : "로그인"
+                        enabled: !QmlRoomClient.loggingIn && loginUserField.text && loginPasswordField.text
+                        onClicked: {
+                            if (QmlRoomClient && QmlRoomClient.login) {
+                                QmlRoomClient.clearError()
+                                QmlRoomClient.login(loginUserField.text, loginPasswordField.text)
+                            }
+                        }
+                    }
+
+                    // 로그인 성공 시 자동으로 룸 가입 탭으로 전환 (선택)
+                    Connections {
+                        target: QmlRoomClient
+                        function onLoggedInChanged() {
+                            if (QmlRoomClient.loggedIn) {
+                                root.mode = 1
+                            }
+                        }
+                    }
+
+                    // 에러 표시
+                    Text {
+                        Layout.fillWidth: true
+                        text: QmlRoomClient.lastError
+                        color: "red"
+                        wrapMode: Text.WordWrap
+                        visible: text.length > 0
+                    }
+                }
+            }
+
+            // --- 룸 가입 탭 ---
+            Item {
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: 10
+
+                    TextField {
+                        id: roomIdField
+                        placeholderText: "Room ID"
+                        Layout.fillWidth: true
+                        enabled: !QmlRoomClient.joining
+                        text: "default-room"
+                        Keys.onReturnPressed: joinButton.clicked()
+                        Keys.onEnterPressed: joinButton.clicked()
+                    }
+
+                    TextField {
+                        id: userIdField
+                        placeholderText: "User ID"
+                        Layout.fillWidth: true
+                        enabled: !QmlRoomClient.joining
+                        text: "qml-user"
+                        Keys.onReturnPressed: joinButton.clicked()
+                        Keys.onEnterPressed: joinButton.clicked()
+                    }
+
+                    Button {
+                        id: joinButton
+                        Layout.fillWidth: true
+                        text: QmlRoomClient.joining ? "Joining..." : "Join"
+                        enabled: !QmlRoomClient.joining && roomIdField.text && userIdField.text
+                        onClicked: {
+                            if (QmlRoomClient && QmlRoomClient.join) {
+                                QmlRoomClient.clearError()
+                                QmlRoomClient.join(roomIdField.text, userIdField.text)
+                            }
+                        }
+                    }
+
+                    // 가입 상태/정보 표시
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        visible: QmlRoomClient.joined
+                        Label { text: "Joined:" }
+                        Label { text: QmlRoomClient.roomId }
+                        Label { text: "(" + QmlRoomClient.userId + ")" }
+                    }
+
+                    // 에러 표시
+                    Text {
+                        Layout.fillWidth: true
+                        text: QmlRoomClient.lastError
+                        color: "red"
+                        wrapMode: Text.WordWrap
+                        visible: text.length > 0
+                    }
                 }
             }
         }
 
-        Text {
-            id: errorText
-            text: errorMessage
-            color: "red"
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-        }
-    }
-
-    Connections {
-        target: QmlRoomClient
-        function onErrorOccurred(message) {
-            // This signal can be emitted for various reasons.
-            // We assume that if we are in the "joining" state, this error is related to the join attempt.
-            if (joining) {
-                errorMessage = message
-                joining = false
-            }
+        // 글로벌 Busy 표시 (선택)
+        BusyIndicator {
+            Layout.alignment: Qt.AlignHCenter
+            running: QmlRoomClient.loggingIn || QmlRoomClient.joining
+            visible: running
         }
     }
 }

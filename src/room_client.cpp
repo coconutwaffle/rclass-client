@@ -203,13 +203,12 @@ void RoomClient::join(const std::string& roomId, const std::string& userId,  boo
     {
         if (joinResp.at("creator").is_boolean())
         {
-            creator = joinResp.at("creator").get<bool>();
+            isCreator = joinResp.at("creator").get<bool>();
         } else
         {
             LOGE("room_client", "join_room pares error: "<< joinResp.at("creator").dump());
         }
     }
-    isCreator = creator;
     // 초기 그룹 목록은 필요 시 getGroups()를 통해 별도 조회
     // json groupsJson = getGroups(timeoutMs);
 }

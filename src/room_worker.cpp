@@ -107,7 +107,11 @@ bool RoomWorker::initialize()
     {
         core_.reset();
         local_.reset();
-        Q_EMIT errorOccurred(QString::fromUtf8(e.what()));
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("initialize");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
         return false;
     }
 }
@@ -118,11 +122,12 @@ void RoomWorker::dystroy()
     core_.reset();
     local_.reset();
 }
-void RoomWorker::login(const QString& roomId, const QString& userId, int timeoutMs)
+void RoomWorker::login(const QString& id, const QString& pwd, int timeoutMs)
 {
     try
     {
-        core_->login(roomId.toStdString(), userId.toStdString(), timeoutMs);
+        core_->login(id.toStdString(), pwd.toStdString(), timeoutMs);
+        Q_EMIT loggedIn(id);
     }
     catch (const std::exception &e)
     {
@@ -231,7 +236,11 @@ void RoomWorker::join(QString roomId, QString userId, int timeoutMs)
     }
     catch (const std::exception &e)
     {
-        Q_EMIT errorOccurred(QString::fromUtf8(e.what()));
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("join");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
     }
 }
 
@@ -243,7 +252,11 @@ void RoomWorker::leave(int timeoutMs)
     }
     catch (const std::exception &e)
     {
-        Q_EMIT errorOccurred(QString::fromUtf8(e.what()));
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("leave");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
     }
     Q_EMIT left();
 }
@@ -259,19 +272,31 @@ void RoomWorker::consumeVideo(QString producerId, QString kind, int timeoutMs)
             auto track = consumer->GetTrack();
             if (!track) {
                 LOGE("room_worker", "Consumer has no track");
-                Q_EMIT errorOccurred("Consumer has no track");
+                QJsonObject err;
+                err["from"] = QString::fromStdString("RoomWorker");
+                err["func"] = QString::fromStdString("consumeVideo");
+                err["what"] = QString::fromStdString("Consumer has no track");
+                Q_EMIT errorCode(err);
                 return;
             }
             Q_EMIT remoteVideoTrackReady(producerId, static_cast<void*>(track));
         } else {
             LOGE("room_worker", "Failed to create consumer");
-            Q_EMIT errorOccurred("Failed to create consumer");
+            QJsonObject err;
+            err["from"] = QString::fromStdString("RoomWorker");
+            err["func"] = QString::fromStdString("consumeVideo");
+            err["what"] = QString::fromStdString("Failed to create consumer");
+            Q_EMIT errorCode(err);
         }
     }
     catch (const std::exception &e)
     {
         LOGE("room_worker", e.what());   
-        Q_EMIT errorOccurred(QString::fromUtf8(e.what()));
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("consumeVideo");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
     }
 }
 
@@ -285,19 +310,31 @@ void RoomWorker::consumeAudio(QString producerId, QString kind, int timeoutMs)
             auto track = consumer->GetTrack();
             if (!track) {
                 LOGE("room_worker", "Consumer has no track");
-                Q_EMIT errorOccurred("Consumer has no track");
+                QJsonObject err;
+                err["from"] = QString::fromStdString("RoomWorker");
+                err["func"] = QString::fromStdString("consumeAudio");
+                err["what"] = QString::fromStdString("Consumer has no track");
+                Q_EMIT errorCode(err);
                 return;
             }
             Q_EMIT remoteAudioTrackReady(producerId, static_cast<void*>(track));
         } else {
             LOGE("room_worker", "Failed to create consumer");
-            Q_EMIT errorOccurred("Failed to create consumer");
+            QJsonObject err;
+            err["from"] = QString::fromStdString("RoomWorker");
+            err["func"] = QString::fromStdString("consumeAudio");
+            err["what"] = QString::fromStdString("Failed to create consumer");
+            Q_EMIT errorCode(err);
         }
     }
     catch (const std::exception &e)
     {
         LOGE("room_worker", e.what());   
-        Q_EMIT errorOccurred(QString::fromUtf8(e.what()));
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("consumeAudio");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
     }
 }
 void RoomWorker::closeConsumer(QString consumerId)
@@ -308,7 +345,11 @@ void RoomWorker::closeConsumer(QString consumerId)
     }
     catch (const std::exception &e)
     {
-        Q_EMIT errorOccurred(QString::fromUtf8(e.what()));
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("closeConsumer");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
     }
 }
 
@@ -324,7 +365,11 @@ void RoomWorker::chatSend(QString msg, QString mode, QJsonArray sendTo, int time
     }
     catch (const std::exception &e)
     {
-        Q_EMIT errorOccurred(QString::fromUtf8(e.what()));
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("chatSend");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
     }
 }
 
@@ -337,7 +382,11 @@ void RoomWorker::chatHistory(int startSeq, int endSeq, int timeoutMs)
     }
     catch (const std::exception &e)
     {
-        Q_EMIT errorOccurred(QString::fromUtf8(e.what()));
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("chatHistory");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
     }
 }
 
@@ -349,7 +398,11 @@ void RoomWorker::setGroup(int groupId, QString videoId, QString audioId, int tim
     }
     catch (const std::exception &e)
     {
-        Q_EMIT errorOccurred(QString::fromUtf8(e.what()));
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("setGroup");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
     }
 }
 
@@ -361,7 +414,11 @@ void RoomWorker::delGroup(int groupId, int timeoutMs)
     }
     catch (const std::exception &e)
     {
-        Q_EMIT errorOccurred(QString::fromUtf8(e.what()));
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("delGroup");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
     }
 }
 
@@ -384,7 +441,11 @@ void RoomWorker::getGroups(int timeoutMs)
     }
     catch (const std::exception &e)
     {
-        Q_EMIT errorOccurred(QString::fromUtf8(e.what()));
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("getGroups");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
     }
 }
 
@@ -451,7 +512,11 @@ void RoomWorker::startPublishing(int videoIndex, bool isOpencv, int audioIndex)
         }
     } catch (const std::exception& e) {
         LOGE("RoomWorker", "Exception in startPublishing: " << e.what());
-        Q_EMIT errorOccurred(QString::fromStdString(e.what()));
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("startPublishing");
+        err["what"] = QString::fromStdString(e.what());
+        Q_EMIT errorCode(err);
         stopPublishing(); // Clean up on failure
     }
 }
@@ -497,6 +562,10 @@ void RoomWorker::getOnlineUsers(int timeoutMs)
     }
     catch (const std::exception &e)
     {
-        Q_EMIT errorOccurred(QString::fromUtf8(e.what()));
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("getOnlineUsers");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
     }
 }

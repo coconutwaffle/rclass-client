@@ -51,6 +51,7 @@ public Q_SLOTS:
     void getOnlineUsers(int timeoutMs=8000);
 
 Q_SIGNALS:
+    void loggedIn(QString id);
     void joined(QString roomId, QString userId, bool isCreator);
     void left();
 
@@ -79,7 +80,6 @@ Q_SIGNALS:
     void logCompl(QJsonObject log);
     void lessonStarted(const uint64_t);
     void lessonEnded(const uint64_t, const uint64_t);
-    void errorOccurred(QString message);
     void errorCode(QJsonObject message);
 
 private:
