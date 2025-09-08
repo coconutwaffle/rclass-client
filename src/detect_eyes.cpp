@@ -7,6 +7,7 @@
 #include <chrono>
 #include <csignal>
 #include <stdexcept>
+#include <log.hpp>
 
 using Clock = std::chrono::steady_clock;
 
@@ -274,13 +275,6 @@ json EyesDetector::end() {
 
     running_ = false;
 
-    if (recv_thread_.joinable())
-        recv_thread_.join();
-    if (nocam_thread_.joinable()) 
-        nocam_thread_.join();
-    if (cap_.isOpened())
-        cap_.release();
-
     if (hPipeTx_ != INVALID_HANDLE_VALUE) {
         CloseHandle(hPipeTx_);
         hPipeTx_ = INVALID_HANDLE_VALUE;
@@ -289,6 +283,12 @@ json EyesDetector::end() {
         CloseHandle(hPipeRx_);
         hPipeRx_ = INVALID_HANDLE_VALUE;
     }
+    if (recv_thread_.joinable())
+        recv_thread_.join();
+    if (nocam_thread_.joinable()) 
+        nocam_thread_.join();
+    if (cap_.isOpened())
+        cap_.release();
 
     flush_block();
     return make_result();

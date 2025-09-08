@@ -159,11 +159,47 @@ RoomClient::RoomClient(const std::string& base_url,
         });
     requester->on("log_all_complete",
         [this](const json& j) {
+            LOGI("room client", "log_all_complete: " << j.dump());
             try {
                 if(this->callbacks_.onLogCompl)
                     this->callbacks_.onLogCompl(j);
             } catch (const std::exception& e) {
                 LOGE("RoomClient", "Error parsing log message: " << e.what());
+            }
+        });
+    requester->on("lesson_started",
+        [this](const json& j){
+            LOGI("room client", "cb lesson started: " << j.dump());
+            try {
+                if(this->callbacks_.onLessonStart)
+                {
+                    if (j.contains("start_ts") && j["start_ts"].is_number_unsigned())
+                    {
+                        uint64_t ts = j["start_ts"].get<uint64_t>();
+                        this->callbacks_.onLessonStart(ts);
+                    }
+                }
+            } catch (const std::exception& e) {
+                LOGE("RoomClient", "Error parsing log message: " << e.what());
+            }
+        });
+    requester->on("lesson_ended",
+        [this](const json& j) {
+            LOGI("room client", "cb lesson ended: " << j.dump());
+            try {
+                if (this->callbacks_.onLessonEnd) {
+                    if (j.contains("start_ts") && j.contains("end_ts") &&
+                        j["start_ts"].is_number_unsigned() && j["end_ts"].is_number_unsigned()) {
+                        
+                        uint64_t startTs = j["start_ts"].get<uint64_t>();
+                        uint64_t endTs   = j["end_ts"].get<uint64_t>();
+                        this->callbacks_.onLessonEnd(startTs, endTs);
+                    } else {
+                        LOGE("RoomClient", "lesson_ended: missing or invalid start_ts/end_ts, payload=" << j.dump());
+                    }
+                }
+            } catch (const std::exception& e) {
+                LOGE("RoomClient", "Error parsing lesson_ended: " << e.what());
             }
         });
 }
@@ -469,7 +505,10 @@ void RoomClient::logBackup(const json& log, int timeoutMs)
 }
 void RoomClient::logComplete(const json& log, int timeoutMs)
 {
-    json res = requester->request("log_complete", log, timeoutMs).get();
+    LOGI("roomclient", "send logcomplete");
+    json j = {{"log", log}};
+    LOGI("roomclient", j.dump());
+    json res = requester->request("log_complete", j, 8000).get();
     if(res.contains("full_log"))
     {
         LOGI("logComplete", "full_log: " << res.at("full_log").dump());

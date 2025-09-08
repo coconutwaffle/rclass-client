@@ -1,40 +1,68 @@
-//socket_request.cpp
+// socket_request.cpp
 #include <socket_request.hpp>
 #include <json_message.hpp>
 
 #include <chrono>
 #include <thread>
 #include <stdexcept>
+#include <log.hpp>
+
+static std::runtime_error make_error(const std::string& context,
+                                     const std::string& detail) {
+    std::ostringstream oss;
+    oss << "[SioRequester] Error in " << context << ": " << detail;
+    return std::runtime_error(oss.str());
+}
 
 SioRequester::SioRequester(const std::string& url,
                            int openTimeoutMs,
                            CloseCallback close_cb)
-    : connected_(false), close_cb_(std::move(close_cb))
+    : connected_(false), failed_(false), close_cb_(std::move(close_cb))
 {
     using namespace std::chrono;
 
     client_.set_open_listener([this]() {
-        connected_.store(true);
-        cv_.notify_all();
-    });
-    client_.set_fail_listener([this]() {
-        connected_.store(false);
-        cv_.notify_all();
-    });
-    client_.set_close_listener([this](sio::client::close_reason const& reason) {
-        connected_.store(false);
-        cv_.notify_all();
-        if (close_cb_) {
-            close_cb_(reason);  // 닫힘 이유 전달
+        {
+            std::lock_guard<std::mutex> lk(mtx_);
+            connected_ = true;
         }
+        cv_.notify_all();
     });
-    
+
+    client_.set_fail_listener([this]() {
+        {
+            std::lock_guard<std::mutex> lk(mtx_);
+            failed_ = true;
+        }
+        cv_.notify_all();
+    });
+
+    client_.set_close_listener([this](sio::client::close_reason const& reason) {
+        {
+            std::lock_guard<std::mutex> lk(mtx_);
+            connected_ = false;
+        }
+        cv_.notify_all();
+        if (close_cb_) close_cb_(reason);
+    });
+
     client_.connect(url);
 
     std::unique_lock<std::mutex> lk(mtx_);
-    if (!cv_.wait_for(lk, milliseconds(openTimeoutMs), [this]{ return connected_.load(); })) {
-        try { client_.close(); } catch (...) {}
-        throw std::runtime_error("Socket open timeout");
+    bool ok = cv_.wait_for(lk, milliseconds(openTimeoutMs), [this] {
+        return connected_ || failed_;
+    });
+
+    if (!ok) {
+        LOGE("SioRequester", "Connection timed out after " << openTimeoutMs << " ms" );
+        try { client_.sync_close(); } catch (...) {}
+        throw make_error("connect", "Socket open timeout");
+    }
+
+    if (failed_) {
+        LOGE("SioRequester", "Socket open failed");
+        try { client_.sync_close(); } catch (...) {}
+        throw make_error("connect", "Socket open failed");
     }
 }
 
@@ -51,35 +79,37 @@ std::future<nlohmann::json> SioRequester::request(
 ) {
     auto prom = std::make_shared<std::promise<nlohmann::json>>();
     auto fut  = prom->get_future();
-
-    if (!connected_.load() || !client_.socket()) {
-        prom->set_exception(std::make_exception_ptr(std::runtime_error("No socket connection")));
-        return fut;
+    sio::socket::ptr sock;
+    {
+        std::lock_guard<std::mutex> lk(mtx_);
+        sock = client_.socket();
+        if (!connected_ || !sock) {
+            LOGE("SioRequester", "request(" << type << ") failed: no active socket");
+            prom->set_exception(std::make_exception_ptr(
+                make_error("request:" + type, "No socket connection")));
+            return fut;
+        }
     }
 
     auto settled = std::make_shared<std::atomic_bool>(false);
-    settled->store(false);
 
-    auto timer = std::make_shared<std::thread>([prom, settled, type, timeoutMs]() {
+    std::thread([prom, settled, type, timeoutMs]() {
         std::this_thread::sleep_for(std::chrono::milliseconds(timeoutMs));
-        if (!settled->load()) {
-            settled->store(true);
+        if (!settled->exchange(true)) {
             prom->set_exception(std::make_exception_ptr(
-                std::runtime_error(std::string("Request timeout: ") + type)));
+                make_error("request:" + type, "Request timeout")));
         }
-    });
-    timer->detach();
+    }).detach();
 
     try {
-        client_.socket()->emit(type, to_message(data),
+        sock->emit(type, to_message(data),
             [prom, settled, type](sio::message::list const& ack) {
-                if (settled->load()) return;
-                settled->store(true);
+                if (settled->exchange(true)) return;
 
-                try {
+                try { 
                     if (ack.size() == 0) {
                         prom->set_exception(std::make_exception_ptr(
-                            std::runtime_error(std::string("Server no ack: ") + type)));
+                            make_error("request:" + type, "Server no ack")));
                         return;
                     }
                     nlohmann::json res = from_message(ack[0]);
@@ -93,22 +123,23 @@ std::future<nlohmann::json> SioRequester::request(
                     if (ok) {
                         prom->set_value(res.value("data", nlohmann::json::object()));
                     } else {
-                        std::string msg = "Request failed: " + type;
+                        std::string msg;
                         if (res.contains("data")) {
                             if (res["data"].is_string()) msg = res["data"].get<std::string>();
                             else                          msg = res["data"].dump();
-                        }
-                        prom->set_exception(std::make_exception_ptr(std::runtime_error(msg)));
+                        } else msg = "Unknown error";
+                        prom->set_exception(std::make_exception_ptr(make_error("request:" + type, msg)));
                     }
                 } catch (const std::exception& e) {
-                    prom->set_exception(std::make_exception_ptr(e));
+                    prom->set_exception(std::make_exception_ptr(
+                        make_error("request:" + type, e.what())));
                 }
             }
         );
     } catch (const std::exception& e) {
-        if (!settled->load()) {
-            settled->store(true);
-            prom->set_exception(std::make_exception_ptr(e));
+        if (!settled->exchange(true)) {
+            prom->set_exception(std::make_exception_ptr(
+                make_error("request:" + type, e.what())));
         }
     }
 
@@ -119,19 +150,30 @@ void SioRequester::on(const std::string& event, std::function<void(const nlohman
     if (!client_.socket()) return;
     client_.socket()->on(event, [cb](sio::event& ev) {
         try {
-            nlohmann::json j = from_message(ev.get_message());
-            cb(j);
-        } catch (...) {
+            if(!ev.get_message()) {
+                LOGE("SioRequester", "received null payload");
+                cb(nlohmann::json::object());
+            } else
+            {
+                nlohmann::json j = from_message(ev.get_message());
+                cb(j);
+            }
+        } catch (const std::exception& e) {
+            LOGE("SioRequester", "Failed to parse event: " << e.what());
             cb(nlohmann::json::object());
         }
     });
 }
 
 bool SioRequester::is_open() const {
-    return connected_.load();
+    std::lock_guard<std::mutex> lk(mtx_);
+    return connected_;
 }
 
 void SioRequester::close() {
-    connected_.store(false);
+    {
+        std::lock_guard<std::mutex> lk(mtx_);
+        connected_ = false;
+    }
     client_.sync_close();
 }

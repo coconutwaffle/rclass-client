@@ -43,6 +43,7 @@ private:
     sio::client client_;
     mutable std::mutex mtx_;
     std::condition_variable cv_;
-    std::atomic_bool connected_;
+    bool connected_;
     CloseCallback close_cb_;
+    bool failed_{false};
 };

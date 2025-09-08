@@ -79,22 +79,14 @@ bool RoomWorker::initialize()
         };
         cbs.onLessonEnd = [this](const uint64_t start_ts, const uint64_t end_ts)
         {
-            LOGI("room_worker", "lesson start: " << start_ts << "end: " << end_ts);
-            try
-            {
-                this->idect_->end();
-            }
-            catch(const std::exception& e)
-            {
-                LOGE("room_worker", "lesson end: "<< e.what());
-            }
+            QMetaObject::invokeMethod(this, "logComplete", Qt::QueuedConnection);
         };
         core_ = std::make_unique<RoomClient>(baseUrl_.toStdString(), 5000, cbs);
         std::random_device rd;  // 하드웨어 기반 시드
         std::mt19937 gen(rd()); // Mersenne Twister 엔진
         std::uniform_real_distribution<double> dist(0.0, 1.0);
         EyesDetector::Settings cfg;
-        cfg.realtime_log = false;
+        cfg.realtime_log = true;
         cfg.pipe_base = cfg.pipe_base + std::to_string(dist(gen));
         cfg.callback = [](const json& ev) {
             std::cout << "[CALLBACK] " << ev.dump() << std::endl;
@@ -203,23 +195,6 @@ void RoomWorker::logBackup(int timeoutMs)
         QJsonObject err;
         err["from"] = QString::fromStdString("RoomWorker");
         err["func"] = QString::fromStdString("logBackup");
-        err["what"] = QString::fromUtf8(e.what());
-        Q_EMIT errorCode(err);
-    }
-    
-}
-void RoomWorker::logComplete(int timeoutMs)
-{
-    try
-    {
-        core_->logComplete(idect_->end(), timeoutMs);
-    }
-    catch(const std::exception& e)
-    {
-        LOGE("RoomWorker", "logComplete: " << e.what());
-        QJsonObject err;
-        err["from"] = QString::fromStdString("RoomWorker");
-        err["func"] = QString::fromStdString("logComplete");
         err["what"] = QString::fromUtf8(e.what());
         Q_EMIT errorCode(err);
     }
@@ -565,6 +540,40 @@ void RoomWorker::getOnlineUsers(int timeoutMs)
         QJsonObject err;
         err["from"] = QString::fromStdString("RoomWorker");
         err["func"] = QString::fromStdString("getOnlineUsers");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+}
+QString RoomWorker::lessonState(int timeoutMs)
+{
+    try
+    {
+        auto res = core_->lessonState(timeoutMs);
+        return QString::fromStdString(res);
+    }
+    catch (const std::exception &e)
+    {
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("lessonState");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+    return QStringLiteral("exception");
+}
+
+void RoomWorker::logComplete(int timeoutMs)
+{
+    try{
+        auto log = idect_->end();
+        core_->logComplete(log);
+    }
+    catch (const std::exception &e)
+    {
+        LOGE("roomworker", "logComplete" << e.what());
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("lessonState");
         err["what"] = QString::fromUtf8(e.what());
         Q_EMIT errorCode(err);
     }

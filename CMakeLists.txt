@@ -131,13 +131,13 @@ target_link_libraries(MyMediasoupAPI
 )
 
 #API test
-# add_executable(api_test
-#     src/api_class_test.cpp
-# )
-# target_link_libraries(api_test
-#     PRIVATE
-#     MyMediasoupAPI
-# )
+add_executable(api_test
+    src/api_class_test.cpp
+)
+target_link_libraries(api_test
+    PRIVATE
+    MyMediasoupAPI
+)
 
 # 실행파일 (DLL 사용)
 add_executable(test_detect_eyse

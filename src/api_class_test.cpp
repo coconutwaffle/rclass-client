@@ -18,7 +18,7 @@
 #include "api/video_codecs/builtin_video_encoder_factory.h"
 #include "rtc_base/thread.h"
 
-#include "raw_frame.hpp" 
+#include "raw_frame.hpp"
 
 using json = nlohmann::json;
 #include <iostream>
@@ -28,13 +28,15 @@ using json = nlohmann::json;
 using namespace rclass;
 #include <api/video/i420_buffer.h>
 // 픽셀 검사 도우미 (ARGB 메모리 순서: [B,G,R,A])
-static void expect_rgb(const uint8_t* argb, int stride, int x, int y,
+static void expect_rgb(const uint8_t *argb, int stride, int x, int y,
                        int exp_r, int exp_g, int exp_b, int tol = 1)
 {
-    const uint8_t* p = argb + y * stride + x * 4;
+    const uint8_t *p = argb + y * stride + x * 4;
     const int r = p[2], g = p[1], b = p[0];
-    auto is_near = [tol](int a, int b){ return std::abs(a - b) <= tol; };
-    if (!(is_near(r, exp_r) && is_near(g, exp_g) && is_near(b, exp_b))) {
+    auto is_near = [tol](int a, int b)
+    { return std::abs(a - b) <= tol; };
+    if (!(is_near(r, exp_r) && is_near(g, exp_g) && is_near(b, exp_b)))
+    {
         std::cerr << "RGB mismatch at (" << x << "," << y << ") "
                   << "got=(" << r << "," << g << "," << b << "), "
                   << "exp=(" << exp_r << "," << exp_g << "," << exp_b << "), "
@@ -45,15 +47,20 @@ static void expect_rgb(const uint8_t* argb, int stride, int x, int y,
 
 // Y(0..255) → gray(Limited601) 기대값
 // BT.601, Limited Range: C = Y - 16, gray ≈ round(1.164 * C)
-static int y_to_gray_limited601(int y) {
+static int y_to_gray_limited601(int y)
+{
     int c = std::max(0, y - 16);
     int g = static_cast<int>(std::lround(1.164 * c)); // 255/219≈1.164
-    if (g < 0) g = 0; else if (g > 255) g = 255;
+    if (g < 0)
+        g = 0;
+    else if (g > 255)
+        g = 255;
     return g;
 }
 
 // 회색(Y=val, U=128, V=128) 프레임 생성
-static webrtc::VideoFrame MakeGrayI420(int w, int h, uint8_t Yval) {
+static webrtc::VideoFrame MakeGrayI420(int w, int h, uint8_t Yval)
+{
     rtc::scoped_refptr<webrtc::I420Buffer> buf = webrtc::I420Buffer::Create(w, h);
     // Y
     for (int y = 0; y < h; ++y)
@@ -61,7 +68,8 @@ static webrtc::VideoFrame MakeGrayI420(int w, int h, uint8_t Yval) {
     // U,V (1/2 크기)
     const int cw = (w + 1) / 2;
     const int ch = (h + 1) / 2;
-    for (int y = 0; y < ch; ++y) {
+    for (int y = 0; y < ch; ++y)
+    {
         std::memset(buf->MutableDataU() + y * buf->StrideU(), 128, cw);
         std::memset(buf->MutableDataV() + y * buf->StrideV(), 128, cw);
     }
@@ -75,25 +83,30 @@ int test_raw_frame()
 {
     const int W = 8, H = 6;
 
-    auto run_one = [&](Range range, int y1, int y2) -> bool {
+    auto run_one = [&](Range range, int y1, int y2) -> bool
+    {
         // 1) 목적지 버퍼 제공
         std::vector<uint8_t> argb_buf;
         int argb_stride = 0;
 
-        RequestARGBBuffer req = [&](int w, int h, int64_t ts_us) -> ARGBView {
+        RequestARGBBuffer req = [&](int w, int h, int64_t ts_us) -> ARGBView
+        {
             (void)ts_us;
             argb_stride = w * 4;
             argb_buf.resize(argb_stride * h);
-            return ARGBView{ argb_buf.data(), argb_stride, w, h, ts_us };
+            return ARGBView{argb_buf.data(), argb_stride, w, h, ts_us};
         };
 
         bool ready_called = false;
         int ready_w = 0, ready_h = 0;
         int64_t ready_ts = 0;
 
-        ARGBReadyCallback on_ready = [&](const ARGBView& v) {
+        ARGBReadyCallback on_ready = [&](const ARGBView &v)
+        {
             ready_called = true;
-            ready_w = v.w; ready_h = v.h; ready_ts = v.ts_us;
+            ready_w = v.w;
+            ready_h = v.h;
+            ready_ts = v.ts_us;
         };
 
         RawVideoSink sink(std::move(req), std::move(on_ready), range);
@@ -101,8 +114,13 @@ int test_raw_frame()
         // 2) 첫 프레임 (Y=y1)
         auto f1 = MakeGrayI420(W, H, static_cast<uint8_t>(y1));
         sink.OnFrame(f1);
-        if (!ready_called) { std::cerr << "on_ready not called\n"; return false; }
-        if (ready_w != W || ready_h != H) {
+        if (!ready_called)
+        {
+            std::cerr << "on_ready not called\n";
+            return false;
+        }
+        if (ready_w != W || ready_h != H)
+        {
             std::cerr << "Unexpected size: " << ready_w << "x" << ready_h
                       << " expected " << W << "x" << H << "\n";
             return false;
@@ -110,14 +128,18 @@ int test_raw_frame()
 
         // 3) 기대값 계산 & 검증
         int g1 = (range == Range::FullJPEG) ? y1 : y_to_gray_limited601(y1);
-        expect_rgb(argb_buf.data(), argb_stride, 0,     0,     g1, g1, g1);
+        expect_rgb(argb_buf.data(), argb_stride, 0, 0, g1, g1, g1);
         expect_rgb(argb_buf.data(), argb_stride, W - 1, H - 1, g1, g1, g1);
 
         // 4) 두 번째 프레임 (Y=y2)
         ready_called = false;
         auto f2 = MakeGrayI420(W, H, static_cast<uint8_t>(y2));
         sink.OnFrame(f2);
-        if (!ready_called) { std::cerr << "on_ready not called (2)\n"; return false; }
+        if (!ready_called)
+        {
+            std::cerr << "on_ready not called (2)\n";
+            return false;
+        }
 
         int g2 = (range == Range::FullJPEG) ? y2 : y_to_gray_limited601(y2);
         expect_rgb(argb_buf.data(), argb_stride, 3, 2, g2, g2, g2);
@@ -126,10 +148,12 @@ int test_raw_frame()
     };
 
     // ✅ Limited601 모드 검증 (예: Y=80→74 부근, Y=200→213 부근)
-    if (!run_one(Range::Limited601, 80, 200)) return 1;
+    if (!run_one(Range::Limited601, 80, 200))
+        return 1;
 
     // ✅ FullJPEG 모드 검증 (Y 그대로 기대)
-    if (!run_one(Range::FullJPEG, 80, 200)) return 1;
+    if (!run_one(Range::FullJPEG, 80, 200))
+        return 1;
 
     std::cout << "RawVideoSink tests passed for both Limited601 and FullJPEG.\n";
     return 0;
@@ -172,7 +196,13 @@ rtc::scoped_refptr<webrtc::MediaStreamTrackInterface>
 RunLocalTrackManagerInteractive(LocalTrackManager &tm,
                                 LocalTrackManager::TrackType type)
 {
-    auto devices = tm.ListDevices(type);
+    std::vector<DeviceInfo> devices;
+    if (type == LocalTrackManager::TrackType::Audio) {
+        devices = tm.getAudioDevices();
+    } else {
+        devices = tm.getVideoDevices();
+    }
+
     if (devices.empty())
     {
         std::cout << "[Error] No devices available for this type.\n";
@@ -188,7 +218,7 @@ RunLocalTrackManagerInteractive(LocalTrackManager &tm,
 
     for (size_t i = 0; i < devices.size(); ++i)
     {
-        std::cout << "[" << i << "] " << devices[i] << "\n";
+        std::cout << "[" << i << "] " << devices[i].name << "\n";
     }
 
     std::cout << "\nEnter index (empty = cancel): ";
@@ -217,7 +247,9 @@ RunLocalTrackManagerInteractive(LocalTrackManager &tm,
 int main(int argc, char **argv)
 {
     test_raw_frame();
-    LocalTrackManager tm{};
+    EyesDetector::Settings settings;
+    auto detector = std::make_shared<EyesDetector>(settings);
+    LocalTrackManager tm{detector};
     // tm.test_cv();
     // tm.test_cv_camera();
     auto onClose = [](sio::client::close_reason reason)
@@ -248,15 +280,15 @@ int main(int argc, char **argv)
         {
             LOGI("TRANSPORT", kind + " -> " + state);
         };
-        auto onChatRecv = [](const RoomClient::ChatMessage& msg)
+        auto onChatRecv = [](const RoomClient::ChatMessage &msg)
         {
             std::cout << "[EVENT] Chat received from " << msg.from << ": " << msg.msg << std::endl;
         };
-        auto onGroupCreate = [](const RoomClient::GroupUpdateData& data)
+        auto onGroupCreate = [](const RoomClient::GroupUpdateData &data)
         {
             std::cout << "[EVENT] Group created: " << data.groupId << std::endl;
         };
-        auto onGroupEdit = [](const RoomClient::GroupUpdateData& data)
+        auto onGroupEdit = [](const RoomClient::GroupUpdateData &data)
         {
             std::cout << "[EVENT] Group edited: " << data.groupId << std::endl;
         };
@@ -275,7 +307,8 @@ int main(int argc, char **argv)
         RoomClient client(serverUrl, 5000, cbs);
         // --- 룸 조인 ---
         LOGI("JOIN", "Joining room...");
-        client.join(roomId, userId);
+        bool isCreator = false;
+        client.join(roomId, userId, isCreator);
         LOGI("JOIN", "Joined.");
 
         // --- 채팅 보내기 (broadcast) ---
@@ -311,7 +344,8 @@ int main(int argc, char **argv)
             int deleted = client.delGroup(newId);
             LOGI("GROUP", "Deleted group id = " + std::to_string(deleted));
         }
-
+        if(false)
+        {
         auto audio_track = RunLocalTrackManagerInteractive(tm, LocalTrackManager::TrackType::Audio);
 
         char answer;
@@ -334,7 +368,15 @@ int main(int argc, char **argv)
         {
             LOGI("MAIN", "No track selected.");
         }
-
+    }
+        json j = {
+            {"log", {{"per_block", {{{"closed_frames", 0}, {"end_ms", 2000}, {"label", "NO_CAMERA"}, {"noface_frames", 0}, {"open_frames", 0}, {"open_ratio", 0.0}, {"start_ms", 0}, {"total_frames", 0}}}}, {"summary", {{"blocks", 1}, {"frame_open_ratio", 0.0}, {"no_camera_blocks", 1}, {"noface_blocks", 0}, {"notopen_blocks", 0}, {"open_blocks", 0}, {"total_closed", 0}, {"total_frames", 0}, {"total_noface", 0}, {"total_open", 0}}}}}};
+        try {
+            client.logComplete(j);
+        } catch(const std::exception& e)
+        {
+            LOGE("logcomp test", e.what());
+        }
         // --- 종료 ---
         wait();
         LOGI("APP", "Leaving room...");
