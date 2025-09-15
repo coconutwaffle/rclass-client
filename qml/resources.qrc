@@ -8,5 +8,8 @@
         <file>MainView.qml</file>
         <file>PublishView.qml</file>
         <file>LessonControls.qml</file>
+        <file>AttendanceView.qml</file>
+        <file>StudentAttendanceCard.qml</file>
+        <file>GroupView.qml</file>
     </qresource>
 </RCC>

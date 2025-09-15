@@ -57,6 +57,18 @@ public:
                 : 0.0;
         }
     };
+    struct Summary {
+        int blocks = 0;
+        double frame_open_ratio = 0.0;
+        int no_camera_blocks = 0;
+        int noface_blocks = 0;
+        int notopen_blocks = 0;
+        int open_blocks = 0;
+        int total_closed = 0;
+        int total_frames = 0;
+        int total_noface = 0;
+        int total_open = 0;
+    };
     explicit EyesDetector(const Settings& cfg);
     ~EyesDetector();
 
@@ -161,3 +173,11 @@ inline void from_json(const json& j, EyesDetector::BlockAgg& b) {
     b.closed_frames = j.value("closed_frames", 0);
     b.noface_frames = j.value("noface_frames", 0);
 }
+
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(EyesDetector::Summary,
+    blocks, frame_open_ratio,
+    no_camera_blocks, noface_blocks,
+    notopen_blocks, open_blocks,
+    total_closed, total_frames,
+    total_noface, total_open
+)

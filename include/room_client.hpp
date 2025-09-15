@@ -9,6 +9,7 @@
 #include <vector>
 
 #include <socket_request.hpp>
+#include <detect_eyes.hpp>
 
 //from mediasoup
 #include <json.hpp>
@@ -43,6 +44,21 @@ public:
         std::string clientId;
     };
 
+    // ===== AttendanceResult =====
+    struct AttendanceResult {
+        std::string status;   // "present" | "late" | "early_exit" | "absent"
+        std::string reason;
+        bool guest = false;
+        EyesDetector::Summary detail;
+        std::vector<EyesDetector::BlockAgg> per_block;  // ← 재사용
+    };
+
+    // ===== LessonAttendance =====
+    struct LessonAttendance {
+        uint64_t lesson_start = 0;
+        uint64_t lesson_end   = 0;
+        std::map<std::string, AttendanceResult> results; // key: clientId
+    };
     // --- 콜백 타입 정의 ---
     using ChatReceivedCallback  = std::function<void(const ChatMessage&)>;
     using TransportCallback     = std::function<void(const TransportKind&, const std::string&)>;
@@ -53,6 +69,7 @@ public:
     using LogComplCallback      = std::function<void(const json &)>;
     using LessonStarted         = std::function<void(const uint64_t)>;
     using LessonEnded           = std::function<void(const uint64_t, const uint64_t)>;
+    using AttendanceChecked     = std::function<void(const LessonAttendance &)>;
     struct Callbacks {
         ChatReceivedCallback  onChatRecved;
         TransportCallback     onTransportState;
@@ -63,6 +80,7 @@ public:
         LogComplCallback      onLogCompl;
         LessonStarted         onLessonStart;
         LessonEnded           onLessonEnd;
+        AttendanceChecked     onAttendanceChecked;
 
         Callbacks()
             : onChatRecved([](const ChatMessage&) {}),
@@ -73,7 +91,8 @@ public:
               onGroupDelete([](int){}),
               onLogCompl([](const json&) {}),
               onLessonStart([](const uint64_t) {}),
-              onLessonEnd([](const uint64_t, const uint64_t) {})
+              onLessonEnd([](const uint64_t, const uint64_t) {}),
+              onAttendanceChecked([](const LessonAttendance&) {})
         {}
     };
 
@@ -91,7 +110,8 @@ public:
     std::string lessonState(int timeoutMs = 8000);
     void logBackup(const json& log, int timeoutMs = 8000);
     void logComplete(const json& log, int timeoutMs = 8000);
-
+    void attendanceOverride(const std::string& studentId, const std::string& status, const std::string &reason, int timeoutMs = 8000);
+    void attendanceOverride(const std::string& studentId, const std::string& status, int timeoutMs = 8000);
     std::string startProducing(rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> track, int timeoutMs = 8000);
     void stopProducing(const std::string& producerId);
 
@@ -134,3 +154,11 @@ private:
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::ChatMessage, seq, msgId, msg, mode, from, send_to)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::GroupUpdateData, groupId, video_id, audio_id, clientId)
+
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::AttendanceResult,
+    status, reason, guest, detail, per_block
+)
+
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::LessonAttendance,
+    lesson_start, lesson_end, results
+)

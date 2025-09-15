@@ -86,7 +86,6 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
         setCreator(isCreator);
         Q_EMIT roomIdChanged();
         Q_EMIT userIdChanged();
-        Q_EMIT isCreatorChanged();
         LOGI("QML joined",
             "room: " << r.toStdString()
                     << " id: " << u.toStdString()
@@ -94,13 +93,16 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
     });
     connect(worker_, &RoomWorker::left, this, [this](){
         setJoined(false);
-        roomId_.clear(); userId_.clear(); isCreator_ = false;
+        roomId_.clear(); userId_.clear();
         setJoining(false);
+        setCreator(false);
         Q_EMIT roomIdChanged();
         Q_EMIT userIdChanged();
-        Q_EMIT isCreatorChanged();
     });
-
+    connect(worker_, &RoomWorker::attendanceChecked, this, [this](const QJsonObject& res){
+        setLastError(QString());
+        setAttendanceResult(res);
+    });
     bool ok;
     QMetaObject::invokeMethod(
     worker_, "initialize", Qt::BlockingQueuedConnection,

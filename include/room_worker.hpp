@@ -31,7 +31,8 @@ public Q_SLOTS:
     void lessonEnd(int timeoutMs = 8000);
     void logBackup(int timeoutMs = 8000);
     void logComplete(int timeoutMs = 8000);
-
+    void attendanceOverride(const QString& studentId, const QString& status, const QString &reason, int timeoutMs = 8000);
+    void attendanceOverride(const QString& studentId, const QString& status, int timeoutMs = 8000);
     // 미디어 장치 및 발행
     void refreshDevices();
     void startPublishing(int videoIndex, bool isOpencv, int audioIndex);
@@ -81,6 +82,7 @@ Q_SIGNALS:
     void logCompl(QJsonObject log);
     void lessonStarted(const uint64_t);
     void lessonEnded(const uint64_t, const uint64_t);
+    void attendanceChecked(QJsonObject result);
     void errorCode(QJsonObject message);
 
 private:

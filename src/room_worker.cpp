@@ -83,6 +83,13 @@ bool RoomWorker::initialize()
             QMetaObject::invokeMethod(this, "logComplete", Qt::QueuedConnection);
             Q_EMIT lessonEnded(start_ts, end_ts);
         };
+        cbs.onAttendanceChecked = [this](const RoomClient::LessonAttendance& log) {
+            json j = log;
+            QJsonDocument doc = QJsonDocument::fromJson(
+                QByteArray::fromStdString(j.dump())
+            );
+            Q_EMIT attendanceChecked(doc.object());
+        };
         core_ = std::make_unique<RoomClient>(baseUrl_.toStdString(), 5000, cbs);
         std::random_device rd;  // 하드웨어 기반 시드
         std::mt19937 gen(rd()); // Mersenne Twister 엔진
@@ -576,6 +583,37 @@ void RoomWorker::logComplete(int timeoutMs)
         QJsonObject err;
         err["from"] = QString::fromStdString("RoomWorker");
         err["func"] = QString::fromStdString("lessonState");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+}
+void RoomWorker::attendanceOverride(const QString& studentId, const QString& status, const QString &reason, int timeoutMs)
+{
+    try{
+        core_->attendanceOverride(studentId.toStdString(), status.toStdString(), reason.toStdString(), timeoutMs);
+    }
+    catch (const std::exception &e)
+    {
+        LOGE("roomworker", "logComplete" << e.what());
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("attendanceOverride");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+}
+
+void RoomWorker::attendanceOverride(const QString& studentId, const QString& status, int timeoutMs)
+{
+    try{
+        core_->attendanceOverride(studentId.toStdString(), status.toStdString(), timeoutMs);
+    }
+    catch (const std::exception &e)
+    {
+        LOGE("roomworker", "logComplete" << e.what());
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("attendanceOverride");
         err["what"] = QString::fromUtf8(e.what());
         Q_EMIT errorCode(err);
     }

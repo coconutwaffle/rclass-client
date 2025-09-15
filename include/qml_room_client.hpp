@@ -44,6 +44,7 @@ class QmlRoomClient : public QObject {
     Q_PROPERTY(QVariantList audioDevices READ audioDevices NOTIFY audioDevicesChanged)
     Q_PROPERTY(bool publishing  READ publishing  NOTIFY publishingChanged)
 
+    Q_PROPERTY(QJsonObject attendanceResult READ attendanceResult NOTIFY attendanceResultChanged)
 public:
     explicit QmlRoomClient(QObject* parent=nullptr);
     ~QmlRoomClient();
@@ -88,6 +89,7 @@ public:
     bool loggingIn() const { return loggingIn_; }
     bool loggedIn() const { return loggedIn_; }
     QString loggedInID() const { return loggedInID_; }
+    QJsonObject attendanceResult() const { return attendanceResult_; }
 
 Q_SIGNALS:
     // 상태/오류/인증
@@ -104,6 +106,7 @@ Q_SIGNALS:
     void roomIdChanged();
     void userIdChanged();
 
+    void attendanceResultChanged();
     void groupsReset(QJsonArray groups);
     void groupCreated(const QVariantMap &groupData);
     void groupEdited(const QVariantMap &groupData);
@@ -169,7 +172,12 @@ private:
       loggedInID_ = id;
       Q_EMIT loggedInIDChanged();
     }
-
+    void setAttendanceResult(const QJsonObject& res)
+    {
+      if(attendanceResult_ == res) return;
+      attendanceResult_ = res;
+      Q_EMIT attendanceResultChanged();
+    }
 private:
     RoomWorker* worker_{nullptr};
     QThread*    thread_{nullptr};
@@ -184,6 +192,7 @@ private:
 
     bool loggingIn_{false};
     bool loggedIn_{false};
+    QJsonObject attendanceResult_{};
     QString loggedInID_{};
     QTimer backupTimer;
 };

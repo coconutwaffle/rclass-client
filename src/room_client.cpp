@@ -109,6 +109,7 @@ RoomClient::RoomClient(const std::string& base_url,
     callbacks_.onLogCompl = callbacks.onLogCompl ? callbacks.onLogCompl : [](const json&) {};
     callbacks_.onLessonStart = callbacks.onLessonStart ? callbacks.onLessonStart : [](const uint64_t){};
     callbacks_.onLessonEnd = callbacks.onLessonEnd ? callbacks.onLessonEnd :[](const uint64_t, const uint64_t){};
+    callbacks_.onAttendanceChecked = callbacks.onAttendanceChecked ? callbacks.onAttendanceChecked : [](const LessonAttendance&) {};
 
     bool expected = true;
     if (need_init.compare_exchange_strong(expected, false))
@@ -197,6 +198,18 @@ RoomClient::RoomClient(const std::string& base_url,
                     } else {
                         LOGE("RoomClient", "lesson_ended: missing or invalid start_ts/end_ts, payload=" << j.dump());
                     }
+                }
+            } catch (const std::exception& e) {
+                LOGE("RoomClient", "Error parsing lesson_ended: " << e.what());
+            }
+        });
+    requester->on("attendance_checked",
+        [this](const json& j) {
+            LOGI("room client", "cb attendance_checked: " << j.dump());
+            try {
+                if (this->callbacks_.onAttendanceChecked) {
+                    LessonAttendance att = j.get<LessonAttendance>();
+                    this->callbacks_.onAttendanceChecked(j);
                 }
             } catch (const std::exception& e) {
                 LOGE("RoomClient", "Error parsing lesson_ended: " << e.what());
@@ -533,4 +546,20 @@ std::string RoomClient::lessonState(int timeoutMs)
         LOGE("lessonState", "state not found " << res.dump());
     }
     return ret;
+}
+
+void RoomClient::attendanceOverride(const std::string& studentId, const std::string& status, const std::string &reason, int timeoutMs)
+{
+    json j = {
+            {"studentId", studentId}, 
+            {"status", status},
+            {"reason", reason}};
+    json res = requester->request("attendance_overrid", j, timeoutMs).get();
+}
+void RoomClient::attendanceOverride(const std::string& studentId, const std::string& status, int timeoutMs)
+{
+    json j = {
+            {"studentId", studentId}, 
+            {"status", status}};
+    json res = requester->request("attendance_overrid", j, timeoutMs).get();
 }

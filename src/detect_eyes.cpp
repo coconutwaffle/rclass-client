@@ -461,51 +461,39 @@ void EyesDetector::flush_block() {
 
 // ===== make_result =====
 json EyesDetector::make_result() const {
-    long long total_frames = 0, total_open = 0, total_closed = 0, total_noface = 0;
-    int open_blocks = 0, notopen_blocks = 0, noface_blocks = 0, nocam_blocks = 0;
+    Summary summary;
 
     for (auto& b : blocks_) {
-        total_frames += b.total_frames;
-        total_open   += b.open_frames;
-        total_closed += b.closed_frames;
-        total_noface += b.noface_frames;
+        summary.total_frames += b.total_frames;
+        summary.total_open   += b.open_frames;
+        summary.total_closed += b.closed_frames;
+        summary.total_noface += b.noface_frames;
 
         if (b.label == "OPEN") {
-            open_blocks++;
+            summary.open_blocks++;
         } else if (b.label == "NOFACE") {
-            noface_blocks++;
+            summary.noface_blocks++;
         } else if (b.label == "NO_CAMERA") {
-            nocam_blocks++;
+            summary.no_camera_blocks++;
         } else {
-            // NOT_OPEN
-            notopen_blocks++;
+            summary.notopen_blocks++;
         }
     }
 
-    const double frame_open_ratio = (total_frames > 0)
-        ? (double)total_open / (double)total_frames : 0.0;
+    summary.blocks = static_cast<int>(blocks_.size());
+    if (summary.total_frames > 0) {
+        summary.frame_open_ratio =
+            static_cast<double>(summary.total_open) / static_cast<double>(summary.total_frames);
+    } else {
+        summary.frame_open_ratio = 0.0;
+    }
 
     json result;
-    result["summary"] = {
-        {"blocks", (int)blocks_.size()},
-        {"open_blocks", open_blocks},
-        {"notopen_blocks", notopen_blocks},
-        {"noface_blocks", noface_blocks},
-        {"no_camera_blocks", nocam_blocks},   // 추가됨
-        {"total_frames", total_frames},
-        {"total_open", total_open},
-        {"total_closed", total_closed},
-        {"total_noface", total_noface},
-        {"frame_open_ratio", frame_open_ratio}
-    };
-
-    json arr = json::array();
-    for (const auto& b : blocks_) {
-        arr.push_back(b);
-    }
-    result["per_block"] = arr;
+    result["summary"]   = summary;
+    result["per_block"] = blocks_;
     return result;
 }
+
 
 
 // ===== print_eye_status =====
