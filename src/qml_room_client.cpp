@@ -110,6 +110,7 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
 
 QmlRoomClient::~QmlRoomClient() {
     if (thread_) {
+        backupTimer.stop();
         QMetaObject::invokeMethod(worker_, "leave", Qt::QueuedConnection);
         thread_->quit();
         thread_->wait();

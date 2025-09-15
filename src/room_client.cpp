@@ -509,7 +509,7 @@ void RoomClient::logComplete(const json& log, int timeoutMs)
     LOGI("roomclient", "send logcomplete");
     json j = {{"log", log}};
     LOGI("roomclient", j.dump());
-    json res = requester->request("log_complete", j, 8000).get();
+    json res = requester->request("log_complete", j, timeoutMs).get();
     if(res.contains("full_log"))
     {
         LOGI("logComplete", "full_log: " << res.at("full_log").dump());
