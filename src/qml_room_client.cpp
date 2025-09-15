@@ -48,6 +48,16 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
         // join() 중 터진 에러라면 joining 해제
         if (joining_) setJoining(false);
     });
+    
+    connect(&backupTimer, &QTimer::timeout, this, [this]() {
+        QMetaObject::invokeMethod(worker_, "logBackup", Qt::QueuedConnection, Q_ARG(int, 8000));
+    });
+    connect(worker_, &RoomWorker::lessonStarted, this, [this](const uint64_t){
+        backupTimer.start(8000);
+    });
+    connect(worker_, &RoomWorker::lessonEnded, this, [this](const uint64_t, const uint64_t){
+        backupTimer.stop();
+    });
 
     connect(worker_, &RoomWorker::groupsGot, this, [this](QJsonArray groups){
         Q_EMIT groupsReset(groups);

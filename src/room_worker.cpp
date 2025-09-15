@@ -71,6 +71,7 @@ bool RoomWorker::initialize()
             try
             {
                 this->idect_->start();
+                Q_EMIT lessonStarted(start_ts);
             }
             catch(const std::exception& e)
             {
@@ -80,6 +81,7 @@ bool RoomWorker::initialize()
         cbs.onLessonEnd = [this](const uint64_t start_ts, const uint64_t end_ts)
         {
             QMetaObject::invokeMethod(this, "logComplete", Qt::QueuedConnection);
+            Q_EMIT lessonEnded(start_ts, end_ts);
         };
         core_ = std::make_unique<RoomClient>(baseUrl_.toStdString(), 5000, cbs);
         std::random_device rd;  // 하드웨어 기반 시드

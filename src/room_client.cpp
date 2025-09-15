@@ -493,7 +493,8 @@ void RoomClient::lessonEnd(int timeoutMs)
 }
 void RoomClient::logBackup(const json& log, int timeoutMs)
 {
-    json res = requester->request("log_backup", log, timeoutMs).get();
+    json logfmt = {{"log", log}};
+    json res = requester->request("log_backup", logfmt, timeoutMs).get();
     if(res.contains("join_ts"))
     {
         LOGI("log backup", "join_ts: " << res.at("join_ts").dump());

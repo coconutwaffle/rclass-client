@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QThread>
 #include <objbase.h>
+#include <QTimer>
 #include <qml_group.hpp>
 #include <log.hpp>
 
@@ -184,4 +185,5 @@ private:
     bool loggingIn_{false};
     bool loggedIn_{false};
     QString loggedInID_{};
+    QTimer backupTimer;
 };
