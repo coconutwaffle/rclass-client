@@ -5,6 +5,9 @@ import QtQuick.Layouts
 // Represents the attendance visualization for a single student
 Item {
     id: root
+    Layout.fillWidth: true // Take up the width assigned by the ColumnLayout
+    height: frame.height   // Set height explicitly from the content Frame
+
     property var attendanceResult: ({}) // The full attendance result object
     property string studentId: ""       // The specific student ID to display
     property var timelineModel: []      // A model including data blocks and gaps for tooltips
