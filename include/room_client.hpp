@@ -110,6 +110,7 @@ public:
     std::string lessonState(int timeoutMs = 8000);
     void logBackup(const json& log, int timeoutMs = 8000);
     void logComplete(const json& log, int timeoutMs = 8000);
+    void getAttendanceResult(json &j);
     void attendanceOverride(const std::string& studentId, const std::string& status, const std::string &reason, int timeoutMs = 8000);
     void attendanceOverride(const std::string& studentId, const std::string& status, int timeoutMs = 8000);
     std::string startProducing(rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> track, int timeoutMs = 8000);

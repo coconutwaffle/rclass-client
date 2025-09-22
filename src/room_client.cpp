@@ -563,3 +563,11 @@ void RoomClient::attendanceOverride(const std::string& studentId, const std::str
             {"status", status}};
     json res = requester->request("attendance_overrid", j, timeoutMs).get();
 }
+void RoomClient::getAttendanceResult(json &j)
+{
+    LOGI("room client", "cb attendance_checked: " << j.dump());
+    if (this->callbacks_.onAttendanceChecked) {
+        LessonAttendance att = j.get<LessonAttendance>();
+        this->callbacks_.onAttendanceChecked(j);
+    }
+}
