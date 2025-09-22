@@ -508,13 +508,13 @@ void RoomClient::logBackup(const json& log, int timeoutMs)
 {
     json logfmt = {{"log", log}};
     json res = requester->request("log_backup", logfmt, timeoutMs).get();
-    if(res.contains("join_ts"))
+    if(res.contains("start_ts"))
     {
-        LOGI("log backup", "join_ts: " << res.at("join_ts").dump());
+        LOGI("log backup", "start_ts: " << res.at("start_ts").dump());
     }
     else
     {
-        LOGE("log backup", "join_ts not found");
+        LOGE("log backup", "start_ts not found");
     }
 }
 void RoomClient::logComplete(const json& log, int timeoutMs)
