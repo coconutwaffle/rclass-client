@@ -52,6 +52,28 @@ public Q_SLOTS:
     void getGroups(int timeoutMs=8000);
     void getOnlineUsers(int timeoutMs=8000);
 
+    // --- Class 관련 ---
+    void createClass(const QString& class_name, int timeoutMs = 8000);
+    void editClass(const QString& classId, const RoomClient::ClassUpdate& updates, int timeoutMs = 8000);
+    void deleteClass(const QString& classId, bool hard = false, int timeoutMs = 8000);
+    RoomClient::ClassInfoData classInfo(const QString& roomName, int timeoutMs = 8000);
+    void listClasses(bool includeDead = false, int timeoutMs = 8000);
+    // --- LessonTime 관련 ---
+    void addClassTime(const QString& classId,
+                                                    const QString& startWeekday,
+                                                    const QString& startTime,
+                                                    const QString& endWeekday,
+                                                    const QString& endTime,
+                                                    const QString& timezone,
+                                                    int early_open_window,
+                                                    int timeoutMs = 8000);
+    void editClassTime(int lessonTimeId,
+                                                    const RoomClient::LessonTimeUpdate& updates,
+                                                    int timeoutMs = 8000);
+    void deleteClassTime(int lessonTimeId, int timeoutMs = 8000);
+    void listClassTime(const QString& classId, int timeoutMs = 8000);
+
+
 Q_SIGNALS:
     void loggedIn(QString id);
     void joined(QString roomId, QString userId, bool isCreator);
@@ -84,6 +106,11 @@ Q_SIGNALS:
     void lessonEnded(const uint64_t, const uint64_t);
     void attendanceChecked(QJsonObject result);
     void errorCode(QJsonObject message);
+
+    void classEvent(QString id, QString action, QJsonObject data);
+    void classTimeEvent(QString id, QString action, QJsonObject data);
+    void classesGot(QJsonArray classes);
+    void classTimesGot(QJsonArray times);
 
 private:
     std::unique_ptr<RoomClient> core_{nullptr};

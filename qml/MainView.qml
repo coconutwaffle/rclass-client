@@ -10,7 +10,7 @@ Rectangle {
     width: preferredWidth
     height: preferredHeight
     color: "#e0e0e0"
-
+    signal leaveRoom()
     SplitView {
         orientation: Qt.Horizontal
         anchors.fill: parent

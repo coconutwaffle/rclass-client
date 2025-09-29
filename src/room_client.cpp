@@ -98,19 +98,8 @@ void RoomClient::OnTransportClose(Consumer* consumer) {
 RoomClient::RoomClient(const std::string& base_url,
                        int connectTimeoutMs,
                        const Callbacks& callbacks)
+    : callbacks_(callbacks)
 {
-    // nullptr 콜백을 기본 no-op 함수로 교체
-    callbacks_.onChatRecved = callbacks.onChatRecved ? callbacks.onChatRecved : [](const ChatMessage&){};
-    callbacks_.onTransportState = callbacks.onTransportState ? callbacks.onTransportState : [](const TransportKind&, const std::string&){};
-    callbacks_.onClose = callbacks.onClose ? callbacks.onClose : [](sio::client::close_reason const&){};
-    callbacks_.onGroupCreate = callbacks.onGroupCreate ? callbacks.onGroupCreate : [](const GroupUpdateData&){};
-    callbacks_.onGroupEdit = callbacks.onGroupEdit ? callbacks.onGroupEdit : [](const GroupUpdateData&){};
-    callbacks_.onGroupDelete = callbacks.onGroupDelete ? callbacks.onGroupDelete : [](int){};
-    callbacks_.onLogCompl = callbacks.onLogCompl ? callbacks.onLogCompl : [](const json&) {};
-    callbacks_.onLessonStart = callbacks.onLessonStart ? callbacks.onLessonStart : [](const uint64_t){};
-    callbacks_.onLessonEnd = callbacks.onLessonEnd ? callbacks.onLessonEnd :[](const uint64_t, const uint64_t){};
-    callbacks_.onAttendanceChecked = callbacks.onAttendanceChecked ? callbacks.onAttendanceChecked : [](const LessonAttendance&) {};
-
     bool expected = true;
     if (need_init.compare_exchange_strong(expected, false))
     {
@@ -213,6 +202,42 @@ RoomClient::RoomClient(const std::string& base_url,
                 }
             } catch (const std::exception& e) {
                 LOGE("RoomClient", "Error parsing lesson_ended: " << e.what());
+            }
+        });
+
+    requester->on("class_updated",
+        [this](const json& j) {
+            LOGI("room client", "cb class_updated: " << j.dump());
+            try {
+                if (this->callbacks_.onClassEvent) {
+                    UpdateEvent evt;
+                    evt.id     = j.value("classId", "");
+                    evt.action = j.value("action", "");
+                    evt.data   = j.value("data", nlohmann::json{});
+                    LOGI("RoomClient", "Parsed class_updated: id=" << evt.id << ", action=" << evt.action << ", data=" << evt.data.dump());
+                    this->callbacks_.onClassEvent(evt);
+                }
+            } catch (const std::exception& e) {
+                LOGE("RoomClient", "Error parsing class_updated: " << e.what());
+            }
+        });
+
+    requester->on("class_time_updated",
+        [this](const json& j) {
+            LOGI("room client", "cb class_time_updated: " << j.dump());
+            try {
+                if (this->callbacks_.onClassTimeEvent) {
+                    UpdateEvent evt;
+                    // 서버에서 lessonTimeId 라고 보내니까 그대로 사용
+                    if (j.contains("lessonTimeId"))
+                        evt.id = std::to_string(j["lessonTimeId"].get<int>());
+                    evt.action = j.value("action", "");
+                    evt.data   = j.value("data", nlohmann::json{});
+                    LOGI("RoomClient", "Parsed class_time_updated: id=" << evt.id << ", action=" << evt.action << ", data=" << evt.data.dump());
+                    this->callbacks_.onClassTimeEvent(evt);
+                }
+            } catch (const std::exception& e) {
+                LOGE("RoomClient", "Error parsing class_time_updated: " << e.what());
             }
         });
 }
@@ -571,3 +596,85 @@ void RoomClient::getAttendanceResult(json &j)
         this->callbacks_.onAttendanceChecked(j);
     }
 }
+
+// --- Class 관련 ---
+void RoomClient::createClass(const std::string& roomId, int timeoutMs) {
+    json payload = { {"classId", roomId} };
+    requester->request("create_class", payload, timeoutMs).get();
+}
+
+
+void RoomClient::editClass(const std::string& classId, const ClassUpdate& updates, int timeoutMs) {
+    json payload = {
+        {"classId", classId},
+        {"updates", updates}  // NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE 덕분에 자동 직렬화
+    };
+    requester->request("edit_class", payload, timeoutMs).get();
+}
+
+
+void RoomClient::deleteClass(const std::string& classId, bool hard, int timeoutMs) {
+    json payload = { {"classId", classId}, {"hard", hard} };
+    requester->request("delete_class", payload, timeoutMs).get();
+}
+
+RoomClient::ClassInfoData RoomClient::classInfo(const std::string& roomName, int timeoutMs) {
+    json payload = { {"roomName", roomName} };
+    auto res = requester->request("class_info", payload, timeoutMs).get();
+    return res.get<ClassInfoData>();
+}
+std::vector<RoomClient::ClassData> RoomClient::listClasses(bool includeDead, int timeoutMs) {
+    json payload = { {"includeDead", includeDead} };
+    auto res = requester->request("list_classes", payload, timeoutMs).get();
+    LOGI("listClasses", res.dump());
+    return res.get<std::vector<RoomClient::ClassData>>();
+}
+
+// --- LessonTime 관련 ---
+
+RoomClient::LessonTime RoomClient::addClassTime(const std::string& classId,
+                                                const std::string& startWeekday,
+                                                const std::string& startTime,
+                                                const std::string& endWeekday,
+                                                const std::string& endTime,
+                                                const std::string& timezone,
+                                                int early_open_window,
+                                                int timeoutMs) {
+    json payload = {
+        {"classId", classId},
+        {"startWeekday", startWeekday},
+        {"startTime", startTime},
+        {"endWeekday", endWeekday},
+        {"endTime", endTime},
+        {"timezone", timezone},
+        {"early_open_window", early_open_window}
+    };
+    auto res = requester->request("add_class_time", payload, timeoutMs).get();
+    return res.get<LessonTime>();
+}
+
+RoomClient::LessonTime RoomClient::editClassTime(int lesson_time_id,
+                                                 const LessonTimeUpdate& updates,
+                                                 int timeoutMs) {
+    json payload = {
+        {"lesson_time_id", lesson_time_id},
+        {"updates", updates}
+    };
+    auto res = requester->request("edit_class_time", payload, timeoutMs).get();
+    return res.get<LessonTime>();
+}
+
+
+bool RoomClient::deleteClassTime(int lesson_time_id, int timeoutMs) {
+    json payload = { {"lesson_time_id", lesson_time_id} };
+    auto res = requester->request("delete_class_time", payload, timeoutMs).get();
+    // 서버는 true/false 반환, request는 data만 return → bool로 변환
+    return res.get<bool>();
+}
+
+std::vector<RoomClient::LessonTime> RoomClient::listClassTime(const std::string& classId, int timeoutMs) {
+    json payload = { {"classId", classId} };
+    auto res = requester->request("list_class_time", payload, timeoutMs).get();
+    return res.get<std::vector<LessonTime>>();
+}
+

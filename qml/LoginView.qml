@@ -13,6 +13,8 @@ Rectangle {
     readonly property bool isLoginMode: mode === 0
     readonly property bool isJoinMode: mode === 1
 
+    signal openClass()
+
     width: preferredWidth
     height: preferredHeight
     color: "#f0f0f0"
@@ -102,6 +104,13 @@ Rectangle {
                                 root.mode = 1
                             }
                         }
+                    }
+                    Button {
+                        id: classButton
+                        Layout.fillWidth: true
+                        text: "Class 관리"
+                        visible: QmlRoomClient.loggedIn
+                        onClicked: root.openClass()
                     }
 
                     // 에러 표시

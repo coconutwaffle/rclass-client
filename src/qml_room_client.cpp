@@ -4,6 +4,7 @@
 #include <QThread>
 #include <QMetaObject>
 #include <api/media_stream_interface.h>
+#include <log.hpp>
 
 QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
     
@@ -103,6 +104,37 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
         setLastError(QString());
         setAttendanceResult(res);
     });
+
+    connect(worker_, &RoomWorker::classEvent, this,
+            [this](QString id, QString action, QJsonObject data) {
+                QJsonObject obj;
+                obj["class_id"] = id;
+                obj["action"] = action;
+                obj["data"] = data;
+                obj["class_name"] = data.value("class_name").toString();
+                LOGI("QmlRoomClient::classEvent", "class_id: " << id.toStdString() << ", action: " << action.toStdString() << 
+            "data: " << QJsonDocument(data).toJson(QJsonDocument::Compact).toStdString());
+                classModel_->upsert(obj);
+            });
+
+    connect(worker_, &RoomWorker::classTimeEvent, this,
+            [this](QString id, QString action, QJsonObject data) {
+                QJsonObject obj;
+                obj["class_id"] = id;
+                obj["action"] = action;
+                obj["data"] = data;
+                LOGI("QmlRoomClient::classTimeEvent", "class_id: " << id.toStdString() << ", action: " << action.toStdString());
+                classTimeModel_->upsert(obj);
+            });
+    connect(worker_, &RoomWorker::classesGot,
+            this, [this](QJsonArray classes){
+                classModel_->reset(classes);
+            });
+    connect(worker_, &RoomWorker::classTimesGot,
+            this, [this](QJsonArray times){
+                classTimeModel_->reset(times);
+            });
+
     bool ok;
     QMetaObject::invokeMethod(
     worker_, "initialize", Qt::BlockingQueuedConnection,
@@ -205,4 +237,63 @@ QString QmlRoomClient::lessonState() {
     }
 
     return state;
+}
+// --- Class ---
+void QmlRoomClient::createClass(const QString& classId, int timeoutMs) {
+    QMetaObject::invokeMethod(worker_, "createClass", Qt::QueuedConnection,
+                              Q_ARG(QString, classId), Q_ARG(int, timeoutMs));
+}
+
+void QmlRoomClient::deleteClass(const QString& classId, bool hard, int timeoutMs) {
+    QMetaObject::invokeMethod(worker_, "deleteClass", Qt::QueuedConnection,
+                              Q_ARG(QString, classId), Q_ARG(bool, hard), Q_ARG(int, timeoutMs));
+}
+
+void QmlRoomClient::editClass(const QString& classId, const QJsonObject& updates, int timeoutMs) {
+    QMetaObject::invokeMethod(worker_, "editClass", Qt::QueuedConnection,
+                              Q_ARG(QString, classId), Q_ARG(QJsonObject, updates), Q_ARG(int, timeoutMs));
+}
+
+void QmlRoomClient::listClasses(int timeoutMs) {
+    QMetaObject::invokeMethod(worker_, "listClasses", Qt::QueuedConnection,
+                              Q_ARG(bool, false), Q_ARG(int, timeoutMs));
+}
+
+// --- ClassTime ---
+void QmlRoomClient::addClassTime(const QString& classId,
+                                 const QString& startWeekday,
+                                 const QString& startTime,
+                                 const QString& endWeekday,
+                                 const QString& endTime,
+                                 const QString& timezone,
+                                 int earlyOpenWindow,
+                                 int timeoutMs) {
+    QMetaObject::invokeMethod(worker_, "addClassTime", Qt::QueuedConnection,
+                              Q_ARG(QString, classId),
+                              Q_ARG(QString, startWeekday),
+                              Q_ARG(QString, startTime),
+                              Q_ARG(QString, endWeekday),
+                              Q_ARG(QString, endTime),
+                              Q_ARG(QString, timezone),
+                              Q_ARG(int, earlyOpenWindow),
+                              Q_ARG(int, timeoutMs));
+}
+
+void QmlRoomClient::editClassTime(int lessonTimeId, const QJsonObject& updates, int timeoutMs) {
+    QMetaObject::invokeMethod(worker_, "editClassTime", Qt::QueuedConnection,
+                              Q_ARG(int, lessonTimeId),
+                              Q_ARG(QJsonObject, updates),
+                              Q_ARG(int, timeoutMs));
+}
+
+void QmlRoomClient::deleteClassTime(int lessonTimeId, int timeoutMs) {
+    QMetaObject::invokeMethod(worker_, "deleteClassTime", Qt::QueuedConnection,
+                              Q_ARG(int, lessonTimeId),
+                              Q_ARG(int, timeoutMs));
+}
+
+void QmlRoomClient::listClassTime(const QString& classId, int timeoutMs) {
+    QMetaObject::invokeMethod(worker_, "listClassTime", Qt::QueuedConnection,
+                              Q_ARG(QString, classId),
+                              Q_ARG(int, timeoutMs));
 }

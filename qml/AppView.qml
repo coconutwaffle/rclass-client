@@ -4,27 +4,48 @@ import Coconut
 
 Item {
     property alias currentView: viewLoader.item
+    id: root
+    // 뷰 상태: "login", "main", "class"
+    property string viewState: "login"
 
     Loader {
         id: viewLoader
         anchors.fill: parent
-        sourceComponent: QmlRoomClient.joined ? mainViewComponent : loginViewComponent
+        sourceComponent: {
+            switch (root.viewState) {
+                case "login": return loginViewComponent
+                case "main":  return mainViewComponent
+                case "class": return classViewComponent
+                default: return loginViewComponent
+            }
+        }
     }
 
     Component {
         id: loginViewComponent
-        LoginView {}
+        LoginView {
+            onOpenClass: root.viewState = "class"
+        }
     }
 
     Component {
         id: mainViewComponent
-        MainView {}
+        MainView {
+            onLeaveRoom: root.viewState = "login"
+        }
+    }
+
+    Component {
+        id: classViewComponent
+        ClassView {
+            onBackToLogin: root.viewState = "login"
+        }
     }
 
     Connections {
         target: QmlRoomClient
         function onJoinedChanged() {
-            viewLoader.sourceComponent = QmlRoomClient.joined ? mainViewComponent : loginViewComponent
+            root.viewState = QmlRoomClient.joined ? "main" : "login"
         }
     }
 }

@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <future>
 #include <vector>
+#include <optional>
 
 #include <socket_request.hpp>
 #include <detect_eyes.hpp>
@@ -59,6 +60,62 @@ public:
         uint64_t lesson_end   = 0;
         std::map<std::string, AttendanceResult> results; // key: clientId
     };
+    struct ClassInfoData {
+        std::string creator;
+        int64_t lesson_start;
+        int64_t lesson_end;
+        bool tooEarly;
+        int64_t early_open_time;
+    };
+
+    struct ClassData {
+        std::string classId;
+        std::string class_name;
+        bool alive;
+        std::string creator_id;
+        double min_part;
+        int max_noappear;
+        int start_late;
+        int early_exit;
+    };
+
+    struct LessonTime {
+        int lesson_time_id;
+        std::string timezone;
+        int early_open_window;
+        int week_start;
+        int week_end;
+        std::string start_wday;
+        std::string end_wday;
+        std::string start_time;
+        std::string end_time;
+    };
+
+    // --- Class 업데이트 구조체 ---
+    struct ClassUpdate {
+        std::optional<std::string> class_name;
+        std::optional<double>      min_part;
+        std::optional<int64_t>     max_noappear;
+        std::optional<int64_t>     start_late;
+        std::optional<int64_t>     early_exit;
+        std::optional<bool>        alive;
+    };
+
+    // --- LessonTime 업데이트 구조체 ---
+    struct LessonTimeUpdate {
+        std::optional<std::string> startWeekday;
+        std::optional<std::string> startTime;
+        std::optional<std::string> endWeekday;
+        std::optional<std::string> endTime;
+        std::optional<std::string> timezone;
+        std::optional<int>         early_open_window;
+    };
+    struct UpdateEvent {
+        std::string id;     // classId 또는 lessonTimeId
+        std::string action; // "create" | "edit" | "delete"
+        nlohmann::json data; // 서버에서 보낸 부가 데이터
+    };
+
     // --- 콜백 타입 정의 ---
     using ChatReceivedCallback  = std::function<void(const ChatMessage&)>;
     using TransportCallback     = std::function<void(const TransportKind&, const std::string&)>;
@@ -70,6 +127,9 @@ public:
     using LessonStarted         = std::function<void(const uint64_t)>;
     using LessonEnded           = std::function<void(const uint64_t, const uint64_t)>;
     using AttendanceChecked     = std::function<void(const LessonAttendance &)>;
+    using ClassEventCallback     = std::function<void(const UpdateEvent&)>;
+    using ClassTimeEventCallback = std::function<void(const UpdateEvent&)>;
+    
     struct Callbacks {
         ChatReceivedCallback  onChatRecved;
         TransportCallback     onTransportState;
@@ -81,6 +141,8 @@ public:
         LessonStarted         onLessonStart;
         LessonEnded           onLessonEnd;
         AttendanceChecked     onAttendanceChecked;
+        ClassEventCallback     onClassEvent;
+        ClassTimeEventCallback onClassTimeEvent;
 
         Callbacks()
             : onChatRecved([](const ChatMessage&) {}),
@@ -92,7 +154,9 @@ public:
               onLogCompl([](const json&) {}),
               onLessonStart([](const uint64_t) {}),
               onLessonEnd([](const uint64_t, const uint64_t) {}),
-              onAttendanceChecked([](const LessonAttendance&) {})
+              onAttendanceChecked([](const LessonAttendance&) {}),
+              onClassEvent([](const UpdateEvent&){}),
+              onClassTimeEvent([](const UpdateEvent&){})
         {}
     };
 
@@ -134,6 +198,25 @@ public:
     void OnTransportClose(mediasoupclient::Producer* producer) override;
     void OnTransportClose(mediasoupclient::Consumer* consumer) override;
 
+    // --- Class 관련 ---
+    void createClass(const std::string& roomId, int timeoutMs = 8000);
+    void editClass(const std::string& classId, const ClassUpdate& updates, int timeoutMs = 8000);
+    void deleteClass(const std::string& classId, bool hard = false, int timeoutMs = 8000);
+    ClassInfoData classInfo(const std::string& roomName, int timeoutMs = 8000);
+    std::vector<ClassData> listClasses(bool includeDead = false, int timeoutMs = 8000);
+    // --- LessonTime 관련 ---
+    LessonTime addClassTime(const std::string& classId,
+                            const std::string& startWeekday,
+                            const std::string& startTime,
+                            const std::string& endWeekday,
+                            const std::string& endTime,
+                            const std::string& timezone,
+                            int early_open_window = 3600000,
+                            int timeoutMs = 8000);
+    LessonTime editClassTime(int lesson_time_id, const LessonTimeUpdate& updates, int timeoutMs = 8000);
+    bool deleteClassTime(int lesson_time_id, int timeoutMs = 8000);
+    std::vector<LessonTime> listClassTime(const std::string& classId, int timeoutMs = 8000);
+
 private:
     void createTransports(int timeoutMs);
 
@@ -163,3 +246,78 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::AttendanceResult,
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::LessonAttendance,
     lesson_start, lesson_end, results
 )
+
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::ClassInfoData, creator, lesson_start, lesson_end, tooEarly, early_open_time)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::LessonTime, lesson_time_id, timezone, early_open_window, week_start, week_end, start_wday, end_wday, start_time, end_time)
+
+inline void to_json(nlohmann::json& j, const RoomClient::ClassData& c)
+{
+    j = nlohmann::json{
+        {"class_id",    c.classId},
+        {"class_name",  c.class_name},
+        {"alive",       c.alive},
+        {"creator_id",  c.creator_id},
+        {"min_part",    c.min_part},
+        {"max_noappear",c.max_noappear},
+        {"start_late",  c.start_late},
+        {"early_exit",  c.early_exit}
+    };
+}
+
+inline void from_json(const nlohmann::json& j, RoomClient::ClassData& c)
+{
+    c.classId   = j.at("class_id").get<std::string>();
+    c.class_name = j.at("class_name").get<std::string>();
+    c.alive      = j.at("alive").get<bool>();
+    c.creator_id = j.at("creator_id").get<std::string>();
+    c.min_part   = j.at("min_part").get<double>();
+
+    auto parseInt = [](const nlohmann::json& v) -> int {
+        if (v.is_string()) return std::stoi(v.get<std::string>());
+        if (v.is_number_integer()) return v.get<int>();
+        if (v.is_number_unsigned()) return static_cast<int>(v.get<uint64_t>());
+        throw nlohmann::json::type_error::create(302, "expected int or string number", nullptr);
+    };
+
+    c.max_noappear = parseInt(j.at("max_noappear"));
+    c.start_late   = parseInt(j.at("start_late"));
+    c.early_exit   = parseInt(j.at("early_exit"));
+}
+
+inline void to_json(nlohmann::json& j, const RoomClient::ClassUpdate& v) {
+    j = nlohmann::json::object();
+    if (v.class_name)     j["class_name"]    = *v.class_name;
+    if (v.min_part)       j["min_part"]      = *v.min_part;
+    if (v.max_noappear)   j["max_noappear"]  = *v.max_noappear;
+    if (v.start_late)     j["start_late"]    = *v.start_late;
+    if (v.early_exit)     j["early_exit"]    = *v.early_exit;
+    if (v.alive)          j["alive"]         = *v.alive;
+}
+
+inline void from_json(const nlohmann::json& j, RoomClient::ClassUpdate& v) {
+    v.class_name   = j.contains("class_name")   && !j.at("class_name").is_null()   ? std::optional<std::string>(j.at("class_name").get<std::string>())   : std::nullopt;
+    v.min_part     = j.contains("min_part")     && !j.at("min_part").is_null()     ? std::optional<double>(j.at("min_part").get<double>())               : std::nullopt;
+    v.max_noappear = j.contains("max_noappear") && !j.at("max_noappear").is_null() ? std::optional<int64_t>(j.at("max_noappear").get<int64_t>())         : std::nullopt;
+    v.start_late   = j.contains("start_late")   && !j.at("start_late").is_null()   ? std::optional<int64_t>(j.at("start_late").get<int64_t>())           : std::nullopt;
+    v.early_exit   = j.contains("early_exit")   && !j.at("early_exit").is_null()   ? std::optional<int64_t>(j.at("early_exit").get<int64_t>())           : std::nullopt;
+    v.alive        = j.contains("alive")        && !j.at("alive").is_null()        ? std::optional<bool>(j.at("alive").get<bool>())                      : std::nullopt;
+}
+
+inline void to_json(nlohmann::json& j, const RoomClient::LessonTimeUpdate& v) {
+    j = nlohmann::json::object();
+    if (v.startWeekday)       j["startWeekday"]      = *v.startWeekday;
+    if (v.startTime)          j["startTime"]         = *v.startTime;
+    if (v.endWeekday)         j["endWeekday"]        = *v.endWeekday;
+    if (v.endTime)            j["endTime"]           = *v.endTime;
+    if (v.timezone)           j["timezone"]          = *v.timezone;
+    if (v.early_open_window)  j["early_open_window"] = *v.early_open_window;
+}
+
+inline void from_json(const nlohmann::json& j, RoomClient::LessonTimeUpdate& v) {
+    v.startWeekday      = j.contains("startWeekday")      && !j.at("startWeekday").is_null()      ? std::optional<std::string>(j.at("startWeekday").get<std::string>()) : std::nullopt;
+    v.startTime         = j.contains("startTime")         && !j.at("startTime").is_null()         ? std::optional<std::string>(j.at("startTime").get<std::string>())    : std::nullopt;
+    v.endWeekday        = j.contains("endWeekday")        && !j.at("endWeekday").is_null()        ? std::optional<std::string>(j.at("endWeekday").get<std::string>())   : std::nullopt;
+    v.endTime           = j.contains("endTime")           && !j.at("endTime").is_null()           ? std::optional<std::string>(j.at("endTime").get<std::string>())      : std::nullopt;
+    v.timezone          = j.contains("timezone")          && !j.at("timezone").is_null()          ? std::optional<std::string>(j.at("timezone").get<std::string>())     : std::nullopt;
+    v.early_open_window = j.contains("early_open_window") && !j.at("early_open_window").is_null() ? std::optional<int>(j.at("early_open_window").get<int>())            : std::nullopt;
+}

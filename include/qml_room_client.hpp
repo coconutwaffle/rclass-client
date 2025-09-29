@@ -7,6 +7,8 @@
 #include <QTimer>
 #include <qml_group.hpp>
 #include <log.hpp>
+#include <qml_class.hpp>
+#include <qml_class_time.hpp>
 
 class RoomWorker;
 namespace webrtc { class MediaStreamTrackInterface; }
@@ -45,6 +47,10 @@ class QmlRoomClient : public QObject {
     Q_PROPERTY(bool publishing  READ publishing  NOTIFY publishingChanged)
 
     Q_PROPERTY(QJsonObject attendanceResult READ attendanceResult NOTIFY attendanceResultChanged)
+
+    Q_PROPERTY(ClassListModel* classModel READ classModel CONSTANT)
+    Q_PROPERTY(ClassTimeListModel* classTimeModel READ classTimeModel CONSTANT)
+
 public:
     explicit QmlRoomClient(QObject* parent=nullptr);
     ~QmlRoomClient();
@@ -76,6 +82,25 @@ public:
     Q_INVOKABLE void refreshOnline();
     Q_INVOKABLE void clearError() { setLastError(QString()); }
 
+    // class 관리
+    Q_INVOKABLE void createClass(const QString& classId, int timeoutMs = 8000);
+    Q_INVOKABLE void deleteClass(const QString& classId, bool hard = false, int timeoutMs = 8000);
+    Q_INVOKABLE void editClass(const QString& classId, const QJsonObject& updates, int timeoutMs = 8000);
+    Q_INVOKABLE void listClasses(int timeoutMs = 8000);
+    
+    // --- ClassTime ---
+    Q_INVOKABLE void addClassTime(const QString& classId,
+                      const QString& startWeekday,
+                      const QString& startTime,
+                      const QString& endWeekday,
+                      const QString& endTime,
+                      const QString& timezone,
+                      int earlyOpenWindow,
+                      int timeoutMs);
+    Q_INVOKABLE void editClassTime(int lessonTimeId, const QJsonObject& updates, int timeoutMs = 8000);
+    Q_INVOKABLE void deleteClassTime(int lessonTimeId, int timeoutMs = 8000);
+    Q_INVOKABLE void listClassTime(const QString& classId, int timeoutMs = 8000);
+  
     // Getters
     bool joined() const { return joined_; }
     bool isCreator() const { return isCreator_; }
@@ -90,6 +115,9 @@ public:
     bool loggedIn() const { return loggedIn_; }
     QString loggedInID() const { return loggedInID_; }
     QJsonObject attendanceResult() const { return attendanceResult_; }
+
+    ClassListModel* classModel() const { return classModel_; }
+    ClassTimeListModel* classTimeModel() const { return classTimeModel_; }
 
 Q_SIGNALS:
     // 상태/오류/인증
@@ -195,4 +223,7 @@ private:
     QJsonObject attendanceResult_{};
     QString loggedInID_{};
     QTimer backupTimer;
+
+    ClassListModel* classModel_{ new ClassListModel(this) };
+    ClassTimeListModel* classTimeModel_{ new ClassTimeListModel(this) };
 };

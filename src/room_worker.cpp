@@ -90,6 +90,37 @@ bool RoomWorker::initialize()
             );
             Q_EMIT attendanceChecked(doc.object());
         };
+        cbs.onClassEvent = [this](const RoomClient::UpdateEvent& evt) {
+            QJsonObject obj;
+            QJsonObject payload;
+            if (!evt.data.is_null()) {
+                QJsonDocument doc = QJsonDocument::fromJson(
+                    QByteArray::fromStdString(evt.data.dump())
+                );
+                if (doc.isObject())
+                    payload = doc.object();
+            }
+            LOGI("RoomWorker::onClassEvent", "id: " << evt.id << ", action: " << evt.action << ", data: " << evt.data.dump());
+            Q_EMIT classEvent(QString::fromStdString(evt.id),
+                            QString::fromStdString(evt.action),
+                            payload);
+        };
+
+        cbs.onClassTimeEvent = [this](const RoomClient::UpdateEvent& evt) {
+            QJsonObject obj;
+            if (!evt.data.is_null()) {
+                QJsonDocument doc = QJsonDocument::fromJson(
+                    QByteArray::fromStdString(evt.data.dump())
+                );
+                if (doc.isObject())
+                    obj = doc.object();
+            }
+            LOGI("RoomWorker::onClassTimeEvent", "id: " << evt.id << ", action: " << evt.action << ", data: " << evt.data.dump());
+            Q_EMIT classTimeEvent(QString::fromStdString(evt.data.value("class_id", "")),
+                                QString::fromStdString(evt.action),
+                                obj);
+        };
+
         core_ = std::make_unique<RoomClient>(baseUrl_.toStdString(), 5000, cbs);
         std::random_device rd;  // 하드웨어 기반 시드
         std::mt19937 gen(rd()); // Mersenne Twister 엔진
@@ -614,6 +645,166 @@ void RoomWorker::attendanceOverride(const QString& studentId, const QString& sta
         QJsonObject err;
         err["from"] = QString::fromStdString("RoomWorker");
         err["func"] = QString::fromStdString("attendanceOverride");
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+}
+
+// ----- class management -----
+void RoomWorker::createClass(const QString& classId, int timeoutMs) {
+    try {
+        core_->createClass(classId.toStdString(), timeoutMs);
+    } catch (const std::exception& e) {
+        QJsonObject err;
+        err["from"] = "RoomWorker";
+        err["func"] = "createClass";
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+}
+
+void RoomWorker::editClass(const QString& classId, const RoomClient::ClassUpdate& updates, int timeoutMs) {
+    try {
+        core_->editClass(classId.toStdString(), updates, timeoutMs);
+    } catch (const std::exception& e) {
+        QJsonObject err;
+        err["from"] = "RoomWorker";
+        err["func"] = "editClass";
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+}
+
+void RoomWorker::deleteClass(const QString& classId, bool hard, int timeoutMs) {
+    try {
+        LOGI("RoomWorker", "deleteClass: " << classId.toStdString() << ", hard=" << hard);
+        core_->deleteClass(classId.toStdString(), hard, timeoutMs);
+    } catch (const std::exception& e) {
+        QJsonObject err;
+        err["from"] = "RoomWorker";
+        err["func"] = "deleteClass";
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+}
+
+RoomClient::ClassInfoData RoomWorker::classInfo(const QString& roomName, int timeoutMs) {
+    try {
+        return core_->classInfo(roomName.toStdString(), timeoutMs);
+    } catch (const std::exception& e) {
+        QJsonObject err;
+        err["from"] = "RoomWorker";
+        err["func"] = "classInfo";
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+        return {};
+    }
+}
+void RoomWorker::listClasses(bool includeDead, int timeoutMs)
+{
+    try
+    {
+        auto rs = core_->listClasses(includeDead, timeoutMs);
+
+        // rs 는 std::vector<ClassData>
+        QJsonArray arr;
+        for (const auto& c : rs) {
+            // nlohmann::json 변환 후 → QJsonObject
+            nlohmann::json j = c;
+            QJsonObject obj = QJsonDocument::fromJson(
+                QByteArray::fromStdString(j.dump())
+            ).object();
+            arr.append(obj);
+        }
+
+        Q_EMIT classesGot(arr);
+    }
+    catch (const std::exception& e)
+    {
+        QJsonObject err;
+        err["from"] = "RoomWorker";
+        err["func"] = "listClasses";
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+}
+
+
+// --- LessonTime 관련 ---
+void RoomWorker::addClassTime(const QString& classId,
+                            const QString& startWeekday,
+                            const QString& startTime,
+                            const QString& endWeekday,
+                            const QString& endTime,
+                            const QString& timezone,
+                            int early_open_window,
+                            int timeoutMs) {
+    try {
+        core_->addClassTime(classId.toStdString(),
+                            startWeekday.toStdString(),
+                            startTime.toStdString(),
+                            endWeekday.toStdString(),
+                            endTime.toStdString(),
+                            timezone.toStdString(),
+                            early_open_window,
+                            timeoutMs);
+    } catch (const std::exception& e) {
+        QJsonObject err;
+        err["from"] = "RoomWorker";
+        err["func"] = "addClassTime";
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+}
+
+void RoomWorker::editClassTime(int lessonTimeId,
+                                const RoomClient::LessonTimeUpdate& updates,
+                                int timeoutMs) {
+    try {
+        core_->editClassTime(lessonTimeId, updates, timeoutMs);
+    } catch (const std::exception& e) {
+        QJsonObject err;
+        err["from"] = "RoomWorker";
+        err["func"] = "editClassTime";
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+}
+
+void RoomWorker::deleteClassTime(int lessonTimeId, int timeoutMs) {
+    try {
+        core_->deleteClassTime(lessonTimeId, timeoutMs);
+    } catch (const std::exception& e) {
+        QJsonObject err;
+        err["from"] = "RoomWorker";
+        err["func"] = "deleteClassTime";
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+}
+
+void RoomWorker::listClassTime(const QString& classId, int timeoutMs)
+{
+    try
+    {
+        auto rs = core_->listClassTime(classId.toStdString(), timeoutMs);
+
+        QJsonArray arr;
+        for (const auto& t : rs) {
+            nlohmann::json j = t;
+            QJsonObject obj = QJsonDocument::fromJson(
+                QByteArray::fromStdString(j.dump())
+            ).object();
+            arr.append(obj);
+        }
+
+        Q_EMIT classTimesGot(arr);
+    }
+    catch (const std::exception& e)
+    {
+        QJsonObject err;
+        err["from"] = "RoomWorker";
+        err["func"] = "listClassTime";
         err["what"] = QString::fromUtf8(e.what());
         Q_EMIT errorCode(err);
     }
