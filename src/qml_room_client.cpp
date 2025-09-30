@@ -279,16 +279,16 @@ void QmlRoomClient::addClassTime(const QString& classId,
                               Q_ARG(int, timeoutMs));
 }
 
-void QmlRoomClient::editClassTime(int lessonTimeId, const QJsonObject& updates, int timeoutMs) {
+void QmlRoomClient::editClassTime(QString lessonTimeId, const QJsonObject& updates, int timeoutMs) {
     QMetaObject::invokeMethod(worker_, "editClassTime", Qt::QueuedConnection,
-                              Q_ARG(int, lessonTimeId),
+                              Q_ARG(QString, lessonTimeId),
                               Q_ARG(QJsonObject, updates),
                               Q_ARG(int, timeoutMs));
 }
 
-void QmlRoomClient::deleteClassTime(int lessonTimeId, int timeoutMs) {
+void QmlRoomClient::deleteClassTime(QString lessonTimeId, int timeoutMs) {
     QMetaObject::invokeMethod(worker_, "deleteClassTime", Qt::QueuedConnection,
-                              Q_ARG(int, lessonTimeId),
+                              Q_ARG(QString, lessonTimeId),
                               Q_ARG(int, timeoutMs));
 }
 

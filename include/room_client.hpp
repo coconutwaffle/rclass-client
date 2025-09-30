@@ -80,15 +80,15 @@ public:
     };
 
     struct LessonTime {
-        int lesson_time_id;
+        std::string lesson_time_id;
         std::string timezone;
         int early_open_window;
         int week_start;
         int week_end;
-        std::string start_wday;
-        std::string end_wday;
-        std::string start_time;
-        std::string end_time;
+        int start_wday;
+        int end_wday;
+        json start;
+        json end;
     };
 
     // --- Class 업데이트 구조체 ---
@@ -213,8 +213,8 @@ public:
                             const std::string& timezone,
                             int early_open_window = 3600000,
                             int timeoutMs = 8000);
-    LessonTime editClassTime(int lesson_time_id, const LessonTimeUpdate& updates, int timeoutMs = 8000);
-    bool deleteClassTime(int lesson_time_id, int timeoutMs = 8000);
+    LessonTime editClassTime(std::string lesson_time_id, const LessonTimeUpdate& updates, int timeoutMs = 8000);
+    void deleteClassTime(std::string lesson_time_id, int timeoutMs = 8000);
     std::vector<LessonTime> listClassTime(const std::string& classId, int timeoutMs = 8000);
 
 private:
@@ -248,7 +248,55 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::LessonAttendance,
 )
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::ClassInfoData, creator, lesson_start, lesson_end, tooEarly, early_open_time)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::LessonTime, lesson_time_id, timezone, early_open_window, week_start, week_end, start_wday, end_wday, start_time, end_time)
+
+inline void from_json(const nlohmann::json& j, RoomClient::LessonTime& lt) {
+    j.at("lesson_time_id").get_to(lt.lesson_time_id);
+    j.at("timezone").get_to(lt.timezone);
+
+    // early_open_window: 문자열 또는 숫자 대응
+    if (j.contains("early_open_window")) {
+        if (j["early_open_window"].is_string()) {
+            lt.early_open_window = std::stoi(j["early_open_window"].get<std::string>());
+        } else if (j["early_open_window"].is_number_integer()) {
+            lt.early_open_window = j["early_open_window"].get<int>();
+        } else {
+            lt.early_open_window = 0; // fallback
+        }
+    }
+
+    j.at("week_start").get_to(lt.week_start);
+    j.at("week_end").get_to(lt.week_end);
+
+    // week_day 값이 없을 수도 있으니 안전하게
+    if (j.contains("start_wday") && j["start_wday"].is_number_integer())
+        lt.start_wday = j["start_wday"].get<int>();
+    else
+        lt.start_wday = 0;
+
+    if (j.contains("end_wday") && j["end_wday"].is_number_integer())
+        lt.end_wday = j["end_wday"].get<int>();
+    else
+        lt.end_wday = 0;
+
+    if (j.contains("start"))
+        lt.start = j["start"];
+    if (j.contains("end"))
+        lt.end = j["end"];
+}
+
+inline void to_json(nlohmann::json& j, const RoomClient::LessonTime& lt) {
+    j = nlohmann::json{
+        {"lesson_time_id", lt.lesson_time_id},
+        {"timezone", lt.timezone},
+        {"early_open_window", lt.early_open_window},
+        {"week_start", lt.week_start},
+        {"week_end", lt.week_end},
+        {"start_wday", lt.start_wday},
+        {"end_wday", lt.end_wday},
+        {"start", lt.start},
+        {"end", lt.end}
+    };
+}
 
 inline void to_json(nlohmann::json& j, const RoomClient::ClassData& c)
 {

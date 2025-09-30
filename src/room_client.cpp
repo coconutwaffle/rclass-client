@@ -230,7 +230,7 @@ RoomClient::RoomClient(const std::string& base_url,
                     UpdateEvent evt;
                     // 서버에서 lessonTimeId 라고 보내니까 그대로 사용
                     if (j.contains("lessonTimeId"))
-                        evt.id = std::to_string(j["lessonTimeId"].get<int>());
+                        evt.id = j["lessonTimeId"].get<std::string>();
                     evt.action = j.value("action", "");
                     evt.data   = j.value("data", nlohmann::json{});
                     LOGI("RoomClient", "Parsed class_time_updated: id=" << evt.id << ", action=" << evt.action << ", data=" << evt.data.dump());
@@ -238,6 +238,7 @@ RoomClient::RoomClient(const std::string& base_url,
                 }
             } catch (const std::exception& e) {
                 LOGE("RoomClient", "Error parsing class_time_updated: " << e.what());
+                LOGE("RoomClient", "Payload: " << j.dump());
             }
         });
 }
@@ -653,7 +654,7 @@ RoomClient::LessonTime RoomClient::addClassTime(const std::string& classId,
     return res.get<LessonTime>();
 }
 
-RoomClient::LessonTime RoomClient::editClassTime(int lesson_time_id,
+RoomClient::LessonTime RoomClient::editClassTime(std::string lesson_time_id,
                                                  const LessonTimeUpdate& updates,
                                                  int timeoutMs) {
     json payload = {
@@ -665,16 +666,16 @@ RoomClient::LessonTime RoomClient::editClassTime(int lesson_time_id,
 }
 
 
-bool RoomClient::deleteClassTime(int lesson_time_id, int timeoutMs) {
+void RoomClient::deleteClassTime(std::string lesson_time_id, int timeoutMs) {
     json payload = { {"lesson_time_id", lesson_time_id} };
     auto res = requester->request("delete_class_time", payload, timeoutMs).get();
-    // 서버는 true/false 반환, request는 data만 return → bool로 변환
-    return res.get<bool>();
+    return;
 }
 
 std::vector<RoomClient::LessonTime> RoomClient::listClassTime(const std::string& classId, int timeoutMs) {
     json payload = { {"classId", classId} };
     auto res = requester->request("list_class_time", payload, timeoutMs).get();
+    LOGI("listClassTime", res.get<json>().dump());
     return res.get<std::vector<LessonTime>>();
 }
 

@@ -96,9 +96,9 @@ public:
                       const QString& endTime,
                       const QString& timezone,
                       int earlyOpenWindow,
-                      int timeoutMs);
-    Q_INVOKABLE void editClassTime(int lessonTimeId, const QJsonObject& updates, int timeoutMs = 8000);
-    Q_INVOKABLE void deleteClassTime(int lessonTimeId, int timeoutMs = 8000);
+                      int timeoutMs = 8000);
+    Q_INVOKABLE void editClassTime(QString lessonTimeId, const QJsonObject& updates, int timeoutMs = 8000);
+    Q_INVOKABLE void deleteClassTime(QString lessonTimeId, int timeoutMs = 8000);
     Q_INVOKABLE void listClassTime(const QString& classId, int timeoutMs = 8000);
   
     // Getters
@@ -193,7 +193,7 @@ private:
     void setLoggedIn(bool v) {
       if (loggedIn_ == v) return;
       loggedIn_ = v;
-      Q_EMIT loggedInChanged();   // ✅ 올바른 시그널
+      Q_EMIT loggedInChanged();
     }
     void setLoggedInID(const QString& id) {
       if (loggedInID_ == id) return;

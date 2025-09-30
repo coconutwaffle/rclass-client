@@ -116,7 +116,7 @@ bool RoomWorker::initialize()
                     obj = doc.object();
             }
             LOGI("RoomWorker::onClassTimeEvent", "id: " << evt.id << ", action: " << evt.action << ", data: " << evt.data.dump());
-            Q_EMIT classTimeEvent(QString::fromStdString(evt.data.value("class_id", "")),
+            Q_EMIT classTimeEvent(QString::fromStdString(evt.id),
                                 QString::fromStdString(evt.action),
                                 obj);
         };
@@ -757,11 +757,11 @@ void RoomWorker::addClassTime(const QString& classId,
     }
 }
 
-void RoomWorker::editClassTime(int lessonTimeId,
+void RoomWorker::editClassTime(QString lessonTimeId,
                                 const RoomClient::LessonTimeUpdate& updates,
                                 int timeoutMs) {
     try {
-        core_->editClassTime(lessonTimeId, updates, timeoutMs);
+        core_->editClassTime(lessonTimeId.toStdString(), updates, timeoutMs);
     } catch (const std::exception& e) {
         QJsonObject err;
         err["from"] = "RoomWorker";
@@ -771,9 +771,9 @@ void RoomWorker::editClassTime(int lessonTimeId,
     }
 }
 
-void RoomWorker::deleteClassTime(int lessonTimeId, int timeoutMs) {
+void RoomWorker::deleteClassTime(QString lessonTimeId, int timeoutMs) {
     try {
-        core_->deleteClassTime(lessonTimeId, timeoutMs);
+        core_->deleteClassTime(lessonTimeId.toStdString(), timeoutMs);
     } catch (const std::exception& e) {
         QJsonObject err;
         err["from"] = "RoomWorker";

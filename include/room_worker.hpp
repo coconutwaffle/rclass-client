@@ -67,10 +67,10 @@ public Q_SLOTS:
                                                     const QString& timezone,
                                                     int early_open_window,
                                                     int timeoutMs = 8000);
-    void editClassTime(int lessonTimeId,
+    void editClassTime(QString lessonTimeId,
                                                     const RoomClient::LessonTimeUpdate& updates,
                                                     int timeoutMs = 8000);
-    void deleteClassTime(int lessonTimeId, int timeoutMs = 8000);
+    void deleteClassTime(QString lessonTimeId, int timeoutMs = 8000);
     void listClassTime(const QString& classId, int timeoutMs = 8000);
 
 
