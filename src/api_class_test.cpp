@@ -244,8 +244,19 @@ RunLocalTrackManagerInteractive(LocalTrackManager &tm,
     return selected_track;
 }
 
-int main(int argc, char **argv)
-{
+extern "C" __declspec(dllexport) int run_dwm_capture();
+extern "C" __declspec(dllexport) int run_winrt_capture();
+//extern "C" __declspec(dllexport) void rt_test();
+#include <fcntl.h>
+#include <io.h>
+#include <locale>
+#include <Windows.h>
+
+using namespace std;
+int main(int argc, char* argv[])
+{    
+    //run_dwm_capture();
+    run_winrt_capture();
     test_raw_frame();
     EyesDetector::Settings settings;
     auto detector = std::make_shared<EyesDetector>(settings);

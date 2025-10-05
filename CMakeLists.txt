@@ -28,6 +28,7 @@ set(WIN_SDK_LIBS
     # 네트워킹/보안/기본 Win32
     winmm ws2_32 iphlpapi secur32 crypt32 dbghelp
     ole32 oleaut32 uuid user32 gdi32 bcrypt advapi32 shell32
+    Shcore Dwmapi
 )
 set(THIRD_PARTY_DIR D:/shin/project/Rclass/lib)
 
@@ -117,6 +118,22 @@ add_library(MyMediasoupAPI SHARED
     src/LocalTrackManager.cpp
     src/raw_frame.cpp
 )
+# --- WinRT Capture static lib ---
+add_library(winrt_capture STATIC
+    src/winrt_capture.cpp
+    src/dwm_capture.cpp
+)
+target_compile_features(winrt_capture PRIVATE cxx_std_20)
+target_include_directories(winrt_capture PUBLIC include)
+target_compile_definitions(winrt_capture PRIVATE EXPORT)
+target_link_libraries(winrt_capture PRIVATE
+    windowsapp
+    d3d11
+    dxgi
+    runtimeobject
+    ${OPENCV}
+)
+
 target_compile_definitions(MyMediasoupAPI PRIVATE EXPORT)
 
 target_link_libraries(MyMediasoupAPI
@@ -128,6 +145,7 @@ target_link_libraries(MyMediasoupAPI
     requester
     ${OPENCV}
     detect_eyse
+    winrt_capture
 )
 
 #API test
