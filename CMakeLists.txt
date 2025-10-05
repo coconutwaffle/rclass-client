@@ -119,6 +119,7 @@ add_library(MyMediasoupAPI SHARED
     src/raw_frame.cpp
     src/capturer_track_source.cpp
     src/opencv_track_source.cpp
+    src/winrt_track_source.cpp
 )
 # --- WinRT Capture static lib ---
 add_library(winrt_capture STATIC

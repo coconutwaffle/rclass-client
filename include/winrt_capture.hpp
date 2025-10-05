@@ -7,7 +7,7 @@
 #include <export_api.hpp>
 #include <d3d11_4.h>
 #include <winrt/base.h>
-
+#include <thread>
 namespace cv {
     class Mat;
 }
@@ -33,6 +33,13 @@ namespace cv {
  */
 class WinRTCapture {
 public:
+    enum class PixelFormat {
+        Unknown,
+        BGRA,
+        RGBA,
+        NV12
+    };
+
     /**
      * @brief 기본 생성자. 내부 리소스를 초기화합니다.
      */
@@ -90,26 +97,6 @@ public:
     bool initialize();
 
     /**
-     * @brief OpenCV Mat 프레임 콜백 설정
-     *
-     * 각 프레임이 CPU로 복사된 후 `cv::Mat` 형태로 전달됩니다.
-     * 실시간 처리가 필요한 경우 성능 부담이 있을 수 있습니다.
-     *
-     * @param callback `void(const cv::Mat&)` 형태의 콜백 함수
-     */
-    void setOnFrame(std::function<void(const cv::Mat&)> callback);
-
-    /**
-     * @brief Direct3D11 Texture2D 프레임 콜백 설정
-     *
-     * GPU 상의 `ID3D11Texture2D` 객체를 그대로 전달받습니다.
-     * 고성능 GPU 파이프라인 연결 시 유용합니다.
-     *
-     * @param callback `void(winrt::com_ptr<ID3D11Texture2D>)` 형태의 콜백 함수
-     */
-    void setOnFrame(std::function<void(winrt::com_ptr<ID3D11Texture2D>)> callback);
-
-    /**
      * @brief 비동기 캡처를 중단합니다.
      *
      * 내부적으로 실행 중인 Frame Pool / Capture Session 스레드를 종료합니다.
@@ -125,10 +112,13 @@ public:
      */
     void release();
 
+    bool getLatestFrame(cv::Mat& outFrame);
+    PixelFormat getPixelFormat() const;
 private:
     /// 내부 구현 (Pimpl idiom)
     struct Impl;
-    std::unique_ptr<Impl> impl_;
+    std::shared_ptr<Impl> impl_;
+    std::thread captureThread_; 
 };
 
 /**

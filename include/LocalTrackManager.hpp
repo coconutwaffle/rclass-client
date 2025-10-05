@@ -15,6 +15,7 @@
 #include <export_api.hpp>
 #include <opencv2/opencv.hpp>
 #include <detect_eyes.hpp>
+#include <winrt_capture.hpp>
 
 // Forward declaration
 namespace webrtc {
@@ -32,8 +33,8 @@ public:
     enum class VideoTrackType {
         kWebRTC,
         kOpenCV,
-        // kScreen, 
-        // kWindow, 
+        kMonitor,
+        kWindow,
     };
 
     enum class VideoDeviceType {
@@ -48,14 +49,12 @@ public:
     // Device lists
     std::vector<DeviceInfo> getVideoDevices(VideoDeviceType type = VideoDeviceType::All);
     std::vector<DeviceInfo> getAudioDevices();
+    std::vector<DeviceInfo> getMonitors();
+    std::vector<DeviceInfo> getWindows();
 
     // Track creation
     rtc::scoped_refptr<webrtc::AudioTrackInterface> GetAudioTrack(int index);
     rtc::scoped_refptr<webrtc::VideoTrackInterface> GetVideoTrack(VideoTrackType type, int index);
-
-    // OpenCV tests
-    void test_cv();
-    void test_cv_camera();
 
 private:
     rtc::scoped_refptr<webrtc::VideoTrackSource> CreateVideoSource(VideoTrackType type, int index);

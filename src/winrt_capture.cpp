@@ -2,6 +2,9 @@
 #include <thread>
 #include <atomic>
 #include <functional>
+#include <iostream>
+#include <string>
+#include <mutex>
 
 #include <opencv2/opencv.hpp>
 
@@ -35,13 +38,12 @@ namespace wf = winrt::Windows::Foundation;
 using winrt::com_ptr;
 enum class CaptureTargetType { Window, Monitor };
 
-struct WinRTCapture::Impl {
+struct WinRTCapture::Impl : std::enable_shared_from_this<WinRTCapture::Impl> {
     HWND selectedWindow{};
     HMONITOR selectedMonitor = nullptr;
 
     // GPU 선택 관련
     std::vector<winrt::com_ptr<IDXGIAdapter>> adapters;
-    int selectedGPUIndex = -1;  // -1이면 기본 (자동 선택)
 
     // WinRT objects
     wgc::GraphicsCaptureItem item{ nullptr };
@@ -67,6 +69,12 @@ struct WinRTCapture::Impl {
     std::function<void(const cv::Mat&)> onFrameMat;
     std::function<void(winrt::com_ptr<ID3D11Texture2D>)> onFrameTex;
 
+    cv::Mat latestFrame;
+    std::mutex frameMutex;
+    std::atomic<bool> hasNewFrame{ false };
+    winrt::event_token frameArrivedToken{};
+    PixelFormat pixelFormat = PixelFormat::Unknown;
+
     // Initialization helpers
     bool createD3DDevice();
     bool createWinRTDevice();
@@ -82,13 +90,11 @@ struct WinRTCapture::Impl {
 };
 
 WinRTCapture::WinRTCapture() {
-    winrt::init_apartment(winrt::apartment_type::multi_threaded);
-    impl_ = std::make_unique<Impl>();
+    impl_ = std::make_shared<Impl>();
 }
 
 WinRTCapture::~WinRTCapture() {
     release();
-    winrt::uninit_apartment();
 }
 
 WinRTCapture::WinRTCapture(WinRTCapture&&) noexcept = default;
@@ -131,16 +137,16 @@ bool WinRTCapture::Impl::createD3DDevice() {
     auto result = D3DDeviceFactory::createFromAdapter(adapter);
 
     if (!result.device) {
-        std::wcerr << L"[ERROR] Failed to create any D3D11 device." << std::endl;
+        std::cerr << "[ERROR] Failed to create any D3D11 device." << std::endl;
         return false;
     }
 
     d3dDevice = result.device;
     d3dContext = result.context;
 
-    std::wcout << L"[INFO] Using "
-               << (result.isWarp ? L"WARP (CPU)" : L"Hardware GPU")
-               << L" device.\n";
+    std::cout << "[INFO] Using "
+               << (result.isWarp ? "WARP (CPU)" : "Hardware GPU")
+               << " device.\n";
     return true;
 }
 
@@ -163,11 +169,11 @@ bool WinRTCapture::Impl::createWinRTDevice() {
         return winrtDevice != nullptr;
     }
     catch (winrt::hresult_error const& e) {
-        std::wcerr << L"Error in createWinRTDevice: " << e.message().c_str() << std::endl;
+        std::cerr << "Error in createWinRTDevice: " << winrt::to_string(e.message()) << std::endl;
         return false;
     }
     catch (std::exception const& e) {
-        std::wcerr << L"Error in createWinRTDevice: " << e.what() << std::endl;
+        std::cerr << "Error in createWinRTDevice: " << e.what() << std::endl;
         return false;
     }
 }
@@ -184,7 +190,7 @@ bool WinRTCapture::Impl::createCaptureItem(CaptureTargetType type) {
             interop.put_void()
         );
         if (FAILED(hr)) {
-            std::wcerr << L"[ERROR] RoGetActivationFactory failed. hr=0x"
+            std::cerr << "[ERROR] RoGetActivationFactory failed. hr=0x"
                        << std::hex << (unsigned)hr << std::dec << std::endl;
             return false;
         }
@@ -200,7 +206,7 @@ bool WinRTCapture::Impl::createCaptureItem(CaptureTargetType type) {
                 winrt::put_abi(newItem)
             );
             if (FAILED(hr)) {
-                std::wcerr << L"[ERROR] CreateForWindow failed. hr=0x"
+                std::cerr << "[ERROR] CreateForWindow failed. hr=0x"
                            << std::hex << (unsigned)hr << std::dec << std::endl;
                 return false;
             }
@@ -213,7 +219,7 @@ bool WinRTCapture::Impl::createCaptureItem(CaptureTargetType type) {
                 winrt::put_abi(newItem)
             );
             if (FAILED(hr)) {
-                std::wcerr << L"[ERROR] CreateForMonitor failed. hr=0x"
+                std::cerr << "[ERROR] CreateForMonitor failed. hr=0x"
                            << std::hex << (unsigned)hr << std::dec << std::endl;
                 return false;
             }
@@ -224,11 +230,11 @@ bool WinRTCapture::Impl::createCaptureItem(CaptureTargetType type) {
         return item != nullptr;
     }
     catch (const winrt::hresult_error& e) {
-        std::wcerr << L"[EXCEPTION] createCaptureItem: " << e.message().c_str() << std::endl;
+        std::cerr << "[EXCEPTION] createCaptureItem: " << winrt::to_string(e.message()) << std::endl;
         return false;
     }
     catch (const std::exception& e) {
-        std::wcerr << L"[EXCEPTION] createCaptureItem: " << e.what() << std::endl;
+        std::cerr << "[EXCEPTION] createCaptureItem: " << e.what() << std::endl;
         return false;
     }
 }
@@ -237,122 +243,148 @@ bool WinRTCapture::Impl::createCaptureItem(CaptureTargetType type) {
 
 bool WinRTCapture::Impl::createCaptureSession() {
     try {
-        framePool = wgc::Direct3D11CaptureFramePool::Create(
+        // 🔁 메시지 루프 없는 백그라운드 스레드에서는 CreateFreeThreaded가 안전
+        auto sz = item.Size();
+        framePool = wgc::Direct3D11CaptureFramePool::CreateFreeThreaded(
             winrtDevice,
             wg::DirectX::DirectXPixelFormat::B8G8R8A8UIntNormalized,
-            4, // buffers
-            item.Size()
+            4,
+            sz
         );
         if (!framePool) return false;
 
         session = framePool.CreateCaptureSession(item);
         if (!session) return false;
 
-        try {
-            session.IsBorderRequired(false);
-        }
-        catch (winrt::hresult_error const&) {
-            // This can fail if the app doesn't have the required permissions.
-            // In that case, the border will remain, but capture will still work.
-        }
+        try { session.IsBorderRequired(false); }
+        catch (winrt::hresult_error const&) { /* 권한 없을 때 테두리만 남음 */ }
 
-        framePool.FrameArrived([this](auto&, auto&) {
-            try {
-                auto frame = framePool.TryGetNextFrame();
-                if (!frame) return;
+        // weak_ptr 캡처 유지
+        std::weak_ptr<Impl> weakSelf = shared_from_this();
 
-                recreateFramePoolIfNeeded(frame);
-                auto tex = getTextureFromFrame(frame);
-                if (!tex) return;
+        frameArrivedToken = framePool.FrameArrived([weakSelf](auto&, auto&) {
+            if (auto self = weakSelf.lock()) {
+                try {
+                    auto frame = self->framePool.TryGetNextFrame();
+                    if (!frame) return;
 
-                // GPU Texture 콜백 (zero-copy)
-                if (onFrameTex) {
-                    onFrameTex(tex);
-                }
+                    self->recreateFramePoolIfNeeded(frame);
+                    auto tex = self->getTextureFromFrame(frame);
+                    if (!tex) return;
 
-                // CPU Mat 콜백
-                if (onFrameMat) {
                     cv::Mat mat;
-                    if (copyTextureToMat(tex.get(), mat))
-                        onFrameMat(mat);
+                    if (self->copyTextureToMat(tex.get(), mat)) {
+                        std::lock_guard<std::mutex> lock(self->frameMutex);
+                        self->latestFrame = std::move(mat);
+                        self->hasNewFrame = true;
+                    }
+                } catch (const winrt::hresult_error& e) {
+                    std::cerr << "[FrameArrived] "
+                              << winrt::to_string(e.message()) << std::endl;
                 }
-            }
-            catch (const winrt::hresult_error& e) {
-                std::wcerr << L"[FrameArrived] " << e.message().c_str() << std::endl;
             }
         });
 
         session.StartCapture();
+        std::cout << "[INFO] Capture session started ("
+                  << sz.Width << "x" << sz.Height << ", FreeThreaded)\n";
         return true;
     }
     catch (winrt::hresult_error const& e) {
-        std::wcerr << L"Error in createCaptureSession: " << e.message().c_str() << std::endl;
+        std::cerr << "Error in createCaptureSession: "
+                  << winrt::to_string(e.message()) << std::endl;
         return false;
     }
     catch (std::exception const& e) {
-        std::wcerr << L"Error in createCaptureSession: " << e.what() << std::endl;
+        std::cerr << "Error in createCaptureSession: "
+                  << e.what() << std::endl;
         return false;
     }
 }
+
 
 bool WinRTCapture::initialize() {
-    try {
-        if (!impl_) {
-            std::wcerr << L"[ERROR] Impl is null.\n";
-            return false;
-        }
-        if (!impl_->selectedWindow && !impl_->selectedMonitor) {
-            std::wcerr << L"[ERROR] No window or monitor selected.\n";
-            return false;
-        }
-
-        if (!impl_->createD3DDevice()) {
-            std::wcerr << L"[ERROR] createD3DDevice() failed.\n";
-            return false;
-        }
-
-        if (!impl_->createWinRTDevice()) {
-            std::wcerr << L"[ERROR] createWinRTDevice() failed.\n";
-            return false;
-        }
-
-        bool ok = false;
-        if (impl_->selectedWindow) {
-            ok = impl_->createCaptureItem(CaptureTargetType::Window);
-        } else if (impl_->selectedMonitor) {
-            ok = impl_->createCaptureItem(CaptureTargetType::Monitor);
-        }
-
-        if (!ok) {
-            std::wcerr << L"[ERROR] Failed to create capture item.\n";
-            return false;
-        }
-
-        auto size = impl_->item.Size();
-        impl_->width_ = size.Width;
-        impl_->height_ = size.Height;
-
-        if (impl_->width_ == 0 || impl_->height_ == 0) {
-            std::wcerr << L"[ERROR] Invalid capture size (0x0).\n";
-            return false;
-        }
-
-        if (!impl_->createCaptureSession()) {
-            std::wcerr << L"[ERROR] createCaptureSession() failed.\n";
-            return false;
-        }
-
-        return true;
-    }
-    catch (winrt::hresult_error const& e) {
-        std::wcerr << L"[EXCEPTION] initialize(): " << e.message().c_str() << std::endl;
+    if (!impl_) impl_ = std::make_shared<Impl>();
+    if (impl_->session) {
+        std::cerr << "[WARN] Capture already running.\n";
         return false;
     }
-    catch (std::exception const& e) {
-        std::wcerr << L"[EXCEPTION] initialize(): " << e.what() << std::endl;
-        return false;
-    }
+
+    // 별도 스레드에서 캡처 수행
+    
+    captureThread_  = std::thread([this]() {
+        // ⚙️ WinRT COM 초기화
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+
+        // RAII 해제 보장
+        struct ApartmentGuard {
+            ~ApartmentGuard() { winrt::uninit_apartment(); }
+        } guard;
+
+        try {
+            if (!impl_->selectedWindow && !impl_->selectedMonitor) {
+                std::cerr << "[ERROR] No window or monitor selected.\n";
+                return;
+            }
+
+            if (!impl_->createD3DDevice()) {
+                std::cerr << "[ERROR] createD3DDevice() failed.\n";
+                return;
+            }
+
+            if (!impl_->createWinRTDevice()) {
+                std::cerr << "[ERROR] createWinRTDevice() failed.\n";
+                return;
+            }
+
+            bool ok = false;
+            if (impl_->selectedWindow)
+                ok = impl_->createCaptureItem(CaptureTargetType::Window);
+            else if (impl_->selectedMonitor)
+                ok = impl_->createCaptureItem(CaptureTargetType::Monitor);
+
+            if (!ok) {
+                std::cerr << "[ERROR] Failed to create capture item.\n";
+                return;
+            }
+
+            auto size = impl_->item.Size();
+            impl_->width_ = size.Width;
+            impl_->height_ = size.Height;
+
+            if (impl_->width_ == 0 || impl_->height_ == 0) {
+                std::cerr << "[ERROR] Invalid capture size (0x0).\n";
+                return;
+            }
+
+            if (!impl_->createCaptureSession()) {
+                std::cerr << "[ERROR] createCaptureSession() failed.\n";
+                return;
+            }
+
+            std::cout << "[INFO] Capture thread running (id: "
+                      << std::this_thread::get_id() << ")\n";
+
+            // WinRT의 FrameArrived 이벤트는 내부 스레드풀에서 처리됨.
+            // 여기서는 단순 대기 루프 유지
+            while (impl_->session) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
+        }
+        catch (const winrt::hresult_error& e) {
+            std::cerr << "[THREAD EXCEPTION] "
+                      << winrt::to_string(e.message()) << std::endl;
+        }
+        catch (const std::exception& e) {
+            std::cerr << "[THREAD EXCEPTION] " << e.what() << std::endl;
+        }
+
+        std::cout << "[INFO] Capture thread exited.\n";
+    });
+
+    return true;
 }
+
 
 void WinRTCapture::Impl::recreateFramePoolIfNeeded(wgc::Direct3D11CaptureFrame const& frame) {
     auto sz = frame.ContentSize();
@@ -369,7 +401,7 @@ void WinRTCapture::Impl::recreateFramePoolIfNeeded(wgc::Direct3D11CaptureFrame c
             staging = nullptr;
         }
         catch (winrt::hresult_error const& e) {
-            std::wcerr << L"Failed to recreate frame pool: " << e.message().c_str() << std::endl;
+            std::cerr << "Failed to recreate frame pool: " << winrt::to_string(e.message()) << std::endl;
         }
     }
 }
@@ -405,11 +437,11 @@ com_ptr<ID3D11Texture2D> WinRTCapture::Impl::getTextureFromFrame(wgc::Direct3D11
         return srcTex;
     }
     catch (winrt::hresult_error const& e) {
-        std::wcerr << L"Error in getTextureFromFrame: " << e.message().c_str() << std::endl;
+        std::cerr << "Error in getTextureFromFrame: " << winrt::to_string(e.message()) << std::endl;
         return nullptr;
     }
     catch (std::exception const& e) {
-        std::wcerr << L"Error in getTextureFromFrame: " << e.what() << std::endl;
+        std::cerr << "Error in getTextureFromFrame: " << e.what() << std::endl;
         return nullptr;
     }
 }
@@ -421,6 +453,15 @@ bool WinRTCapture::Impl::copyTextureToMat(ID3D11Texture2D* srcTex, cv::Mat& mat)
         D3D11_TEXTURE2D_DESC desc{};
         srcTex->GetDesc(&desc);
 
+        if (desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM)
+            pixelFormat = PixelFormat::BGRA;
+        else if (desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM)
+            pixelFormat = PixelFormat::RGBA;
+        else if (desc.Format == DXGI_FORMAT_NV12)
+            pixelFormat = PixelFormat::NV12;
+        else
+            pixelFormat = PixelFormat::Unknown;
+        
         d3dContext->CopyResource(staging.get(), srcTex);
         D3D11_MAPPED_SUBRESOURCE mapped{};
         if (FAILED(d3dContext->Map(staging.get(), 0, D3D11_MAP_READ, 0, &mapped))) {
@@ -434,55 +475,98 @@ bool WinRTCapture::Impl::copyTextureToMat(ID3D11Texture2D* srcTex, cv::Mat& mat)
         } guard{ d3dContext.get(), staging.get() };
 
         cv::Mat bgra(desc.Height, desc.Width, CV_8UC4, mapped.pData, mapped.RowPitch);
-        cv::cvtColor(bgra, mat, cv::COLOR_BGRA2BGR);
+        bgra.copyTo(mat);
 
         return true;
     }
     catch (winrt::hresult_error const& e) {
-        std::wcerr << L"Error in copyTextureToMat: " << e.message().c_str() << std::endl;
+        std::cerr << "Error in copyTextureToMat: " << winrt::to_string(e.message()) << std::endl;
         return false;
     }
     catch (const cv::Exception& e) {
-        std::wcerr << L"OpenCV Error in copyTextureToMat: " << e.what() << std::endl;
+        std::cerr << "OpenCV Error in copyTextureToMat: " << e.what() << std::endl;
         return false;
     }
     catch (std::exception const& e) {
-        std::wcerr << L"Error in copyTextureToMat: " << e.what() << std::endl;
+        std::cerr << "Error in copyTextureToMat: " << e.what() << std::endl;
         return false;
     }
 }
 
 void WinRTCapture::release() {
     if (!impl_) return;
-    if (impl_->session) { impl_->session.Close(); impl_->session = nullptr; }
-    if (impl_->framePool) { impl_->framePool.Close(); impl_->framePool = nullptr; }
-    impl_->staging = nullptr;
-    impl_->item = nullptr;
-    impl_->winrtDevice = nullptr;
-    impl_->d3dContext = nullptr;
-    impl_->d3dDevice = nullptr;
+
+    if (impl_->session || impl_->framePool) {
+        stopAsync();
+    }
     impl_.reset();
 }
 
-void WinRTCapture::setOnFrame(std::function<void(const cv::Mat&)> callback) {
-    if (!impl_) return;
-    impl_->onFrameMat = std::move(callback);
-}
-void WinRTCapture::setOnFrame(std::function<void(winrt::com_ptr<ID3D11Texture2D>)> callback) {
-    if (!impl_) return;
-    impl_->onFrameTex = std::move(callback);
-}
 void WinRTCapture::stopAsync() {
     if (!impl_) return;
-    if (impl_->session) {
-        impl_->session.Close();
-        impl_->session = nullptr;
+
+    std::cout << "[INFO] Stopping capture..." << std::endl;
+
+    try {
+        impl_->hasNewFrame = false;
+
+        // ✅ 먼저 이벤트 핸들러 제거 (토큰 유효 시)
+        if (impl_->framePool && impl_->frameArrivedToken.value) {
+            impl_->framePool.FrameArrived(impl_->frameArrivedToken); // remove handler
+            impl_->frameArrivedToken.value = 0;
+        }
+
+        // ✅ framePool → session 순으로 닫기 (경쟁 조건 방지)
+        if (impl_->framePool) {
+            impl_->framePool.Close();
+            impl_->framePool = nullptr;
+        }
+        if (impl_->session) {
+            impl_->session.Close();
+            impl_->session = nullptr;
+        }
+
+        if (captureThread_.joinable()) {
+            std::cout << "[INFO] Waiting for capture thread to finish..." << std::endl;
+            captureThread_.join();
+            std::cout << "[INFO] Capture thread joined." << std::endl;
+        }
+
+        impl_->staging = nullptr;
+        impl_->item = nullptr;
+        impl_->winrtDevice = nullptr;
+        impl_->d3dContext = nullptr;
+        impl_->d3dDevice = nullptr;
+
+        std::cout << "[INFO] Capture stopped and resources released." << std::endl;
     }
-    if (impl_->framePool) {
-        impl_->framePool.Close();
-        impl_->framePool = nullptr;
+    catch (const winrt::hresult_error& e) {
+        std::cerr << "[ERROR] stopAsync() failed (hresult): "
+                  << winrt::to_string(e.message()) << std::endl;
+    }
+    catch (const std::exception& e) {
+        std::cerr << "[ERROR] stopAsync() failed: " << e.what() << std::endl;
     }
 }
+
+bool WinRTCapture::getLatestFrame(cv::Mat& outFrame) {
+    if (!impl_) return false;
+
+    std::lock_guard<std::mutex> lock(impl_->frameMutex);
+
+    // ✅ 락 안에서 최신 여부와 비어있음 동시 체크
+    if (!impl_->hasNewFrame || impl_->latestFrame.empty())
+        return false;
+
+    impl_->latestFrame.copyTo(outFrame);
+    impl_->hasNewFrame = false;  // 소비 완료
+    return true;
+}
+
+WinRTCapture::PixelFormat WinRTCapture::getPixelFormat() const {
+    return impl_ ? impl_->pixelFormat : PixelFormat::Unknown;
+}
+
 
 #include <fcntl.h>
 #include <io.h>
@@ -491,7 +575,7 @@ void WinRTCapture::stopAsync() {
 #include <codecvt>
 
 int run_winrt_capture() {
-    // UTF-8 콘솔 모드
+    // UTF-8 콘솔 모드 설정
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
     _setmode(_fileno(stdout), _O_TEXT);
@@ -569,16 +653,23 @@ int run_winrt_capture() {
         return 1;
     }
 
-    // onFrame 콜백 설정
-    cap.setOnFrame([](const cv::Mat& frame) {
-        if (!frame.empty()) {
-            cv::imshow("WinRT Async Capture", frame);
-            cv::waitKey(1);
-        }
-    });
-
     std::cout << "ESC를 누르면 종료됩니다.\n";
-    while (cv::waitKey(10) != 27);
+
+    // 최신 프레임만 유지하는 폴링 루프
+    cv::Mat frame;
+    while (true) {
+        if (cap.getLatestFrame(frame)) {
+            if (!frame.empty()) {
+                cv::Mat bgrFrame;
+                cv::cvtColor(frame, bgrFrame, cv::COLOR_BGRA2BGR);
+                cv::imshow("WinRT Latest Frame Capture", bgrFrame);
+            }
+        }
+
+        // ESC 종료
+        if (cv::waitKey(1) == 27) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5)); // CPU 부담 완화
+    }
 
     cap.stopAsync();
     cap.release();

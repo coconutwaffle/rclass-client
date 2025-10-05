@@ -17,6 +17,19 @@
 #include "log.hpp"
 #include "capturer_track_source.hpp"
 #include "opencv_track_source.hpp"
+#include "winrt_track_source.hpp"
+
+#include <Windows.h>
+
+namespace { // anonymous namespace for helper
+    std::string wstring_to_string(const std::wstring& wstr) {
+        if (wstr.empty()) return std::string();
+        int size_needed = WideCharToMultiByte(CP_UTF8, 0, &wstr[0], (int)wstr.size(), NULL, 0, NULL, NULL);
+        std::string strTo(size_needed, 0);
+        WideCharToMultiByte(CP_UTF8, 0, &wstr[0], (int)wstr.size(), &strTo[0], size_needed, NULL, NULL);
+        return strTo;
+    }
+}
 
 // 생성자
 LocalTrackManager::LocalTrackManager(std::shared_ptr<EyesDetector> idect) : idect_(idect)
@@ -106,6 +119,10 @@ rtc::scoped_refptr<webrtc::VideoTrackInterface> LocalTrackManager::GetVideoTrack
     std::string track_id = "local_video";
     if (type == VideoTrackType::kOpenCV) {
         track_id = "opencv_video";
+    } else if (type == VideoTrackType::kMonitor) {
+        track_id = "monitor_video";
+    } else if (type == VideoTrackType::kWindow) {
+        track_id = "window_video";
     }
     
     return factory->CreateVideoTrack(track_id, video_source.get());
@@ -124,6 +141,9 @@ rtc::scoped_refptr<webrtc::VideoTrackSource> LocalTrackManager::CreateVideoSourc
         const int fps = 30;
         return OpenCvTrackSource::Create(index, width, height, fps, idect_);
     }
+    case VideoTrackType::kMonitor:
+    case VideoTrackType::kWindow:
+        return WinRtTrackSource::Create(type, index);
     default:
         LOGE("CreateVideoSource", "Unknown video track type");
         return nullptr;
@@ -156,6 +176,35 @@ std::vector<DeviceInfo> LocalTrackManager::getAudioDevices()
     auto audio_devices = ListAudioDevices();
     for (size_t i = 0; i < audio_devices.size(); ++i) {
         devices.push_back({audio_devices[i], static_cast<int>(i), false});
+    }
+    return devices;
+}
+
+std::vector<DeviceInfo> LocalTrackManager::getMonitors()
+{
+    std::vector<DeviceInfo> devices;
+    WinRTCapture capture;
+    std::vector<std::wstring> monitor_list;
+    if (capture.getMonitorList(monitor_list)) {
+        for (size_t i = 0; i < monitor_list.size(); ++i) {
+            devices.push_back({wstring_to_string(monitor_list[i]), static_cast<int>(i), false});
+        }
+    }
+    return devices;
+}
+
+std::vector<DeviceInfo> LocalTrackManager::getWindows()
+{
+    std::vector<DeviceInfo> devices;
+    WinRTCapture capture;
+    std::vector<std::wstring> window_list;
+    if (capture.getWindowList(window_list)) {
+        for (size_t i = 0; i < window_list.size(); ++i) {
+            // Let's filter out empty window titles
+            if (!window_list[i].empty()) {
+                devices.push_back({wstring_to_string(window_list[i]), static_cast<int>(i), false});
+            }
+        }
     }
     return devices;
 }
@@ -237,32 +286,4 @@ LocalTrackManager::~LocalTrackManager()
     network_thread.reset();
   }
   factory = nullptr;
-}
-
-void LocalTrackManager::test_cv()
-{
-    cv::Mat img = cv::Mat::zeros(300, 300, CV_8UC3);
-    cv::circle(img, cv::Point(150, 150), 100, cv::Scalar(0, 0, 255), -1);
-    cv::imwrite("test_output.png", img);
-}
-
-void LocalTrackManager::test_cv_camera()
-{
-    cv::VideoCapture cap(0);
-    if (!cap.isOpened()) {
-        std::cerr << "❌ 카메라를 열 수 없습니다!" << std::endl;
-        return;
-    }
-
-    cv::Mat frame;
-    while (true) {
-        cap >> frame;
-        if (frame.empty()) break;
-        cv::imshow("Camera", frame);
-        char key = (char)cv::waitKey(30);
-        if (key == 'q' || key == 27) break;
-    }
-
-    cap.release();
-    cv::destroyAllWindows();
 }

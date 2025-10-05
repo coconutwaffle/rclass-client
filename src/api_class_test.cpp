@@ -193,32 +193,39 @@ int ReadIndex(const std::string &prompt, int min, int max, bool allow_cancel = t
     }
 }
 
-rtc::scoped_refptr<webrtc::MediaStreamTrackInterface>
-RunLocalTrackManagerInteractive(LocalTrackManager &tm,
-                                LocalTrackManager::VideoDeviceType type)
+rtc::scoped_refptr<webrtc::VideoTrackInterface>
+SelectAndCreateVideoTrack(LocalTrackManager &tm, LocalTrackManager::VideoTrackType type)
 {
     std::vector<DeviceInfo> devices;
-    if (type == LocalTrackManager::VideoDeviceType::WebRTC) {
-        devices = tm.getVideoDevices(LocalTrackManager::VideoDeviceType::WebRTC);
-    } else if (type == LocalTrackManager::VideoDeviceType::OpenCV) {
-        devices = tm.getVideoDevices(LocalTrackManager::VideoDeviceType::OpenCV);
-    } else {
-        devices = tm.getAudioDevices();
+    std::string device_type_name;
+
+    switch(type) {
+        case LocalTrackManager::VideoTrackType::kWebRTC:
+            devices = tm.getVideoDevices(LocalTrackManager::VideoDeviceType::WebRTC);
+            device_type_name = "WebRTC Video Device";
+            break;
+        case LocalTrackManager::VideoTrackType::kOpenCV:
+            devices = tm.getVideoDevices(LocalTrackManager::VideoDeviceType::OpenCV);
+            device_type_name = "OpenCV Video Device";
+            break;
+        case LocalTrackManager::VideoTrackType::kMonitor:
+            devices = tm.getMonitors();
+            device_type_name = "Monitor";
+            break;
+        case LocalTrackManager::VideoTrackType::kWindow:
+            devices = tm.getWindows();
+            device_type_name = "Window";
+            break;
     }
 
     if (devices.empty())
     {
-        std::cout << "[Error] No devices available for this type.\n";
+        std::cout << "[Error] No devices available for " << device_type_name << ".\n";
         return nullptr;
     }
 
     std::cout << "\n=============================\n";
-    if (type == LocalTrackManager::VideoDeviceType::WebRTC)
-        std::cout << " WebRTC Video Device List\n";
-    else if (type == LocalTrackManager::VideoDeviceType::OpenCV)
-        std::cout << " OpenCV Video Device List\n";
-    else
-        std::cout << " Audio Device List\n";
+    std::cout << " " << device_type_name << " List\n";
     std::cout << "-----------------------------\n";
 
     for (size_t i = 0; i < devices.size(); ++i)
@@ -234,14 +241,7 @@ RunLocalTrackManagerInteractive(LocalTrackManager &tm,
         return nullptr;
     }
 
-    rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> selected_track;
-    if (type == LocalTrackManager::VideoDeviceType::WebRTC) {
-        selected_track = tm.GetVideoTrack(LocalTrackManager::VideoTrackType::kWebRTC, index);
-    } else if (type == LocalTrackManager::VideoDeviceType::OpenCV) {
-        selected_track = tm.GetVideoTrack(LocalTrackManager::VideoTrackType::kOpenCV, index);
-    } else {
-        selected_track = tm.GetAudioTrack(index);
-    }
+    auto selected_track = tm.GetVideoTrack(type, index);
     
     if (!selected_track)
     {
@@ -259,11 +259,21 @@ RunLocalTrackManagerInteractive(LocalTrackManager &tm,
 
 extern "C" __declspec(dllexport) int run_dwm_capture();
 
+
+#include <fcntl.h>
+#include <io.h>
+#include <iostream>
+#include <locale>
+#include <codecvt>
 using namespace std;
 int main(int argc, char* argv[])
-{    
+{
+    SetConsoleOutputCP(CP_UTF8);
+    SetConsoleCP(CP_UTF8);
+    _setmode(_fileno(stdout), _O_TEXT);
+    _setmode(_fileno(stderr), _O_TEXT);
     //run_dwm_capture();
-    run_winrt_capture();
+    //run_winrt_capture();
     test_raw_frame();
     EyesDetector::Settings settings;
     auto detector = std::make_shared<EyesDetector>(settings);
@@ -319,7 +329,7 @@ int main(int argc, char* argv[])
         cbs.onClose = onClose;
         cbs.onChatRecved = onChatRecv;
         cbs.onTransportState = onTransportState;
-        cbs.onGroupCreate = onGroupCreate;
+cbs.onGroupCreate = onGroupCreate;
         cbs.onGroupEdit = onGroupEdit;
         cbs.onGroupDelete = onGroupDelete;
         RoomClient client(serverUrl, 5000, cbs);
@@ -364,29 +374,60 @@ int main(int argc, char* argv[])
         }
         if(true)
         {
-        auto audio_track = tm.GetAudioTrack(0); // Use default audio device
+            auto audio_track = tm.GetAudioTrack(0); // Use default audio device
 
-        char answer;
-        std::cout << "cv video (y/n): ";
-        std::cin >> answer;
-        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-        auto video_track = (answer == 'y' || answer == 'Y')
-                               ? tm.GetVideoTrack(LocalTrackManager::VideoTrackType::kOpenCV, 0)
-                               : tm.GetVideoTrack(LocalTrackManager::VideoTrackType::kWebRTC, 0);
-        if (video_track && audio_track)
-        {
-            LOGI("MAIN", (std::string("Got track: kind=") + video_track->kind() + ", id=" + video_track->id()).c_str());
-            LOGI("MAIN", (std::string("Got track: kind=") + audio_track->kind() + ", id=" + audio_track->id()).c_str());
-            auto apid = client.startProducing(audio_track, 300);
-            auto vpid = client.startProducing(video_track, 300);
-            int gid = client.setGroup(0, vpid, apid, 300);
-            LOGI("set_group", "gruop: " << gid << "  vpid = " << vpid << " apid: " << apid);
+            std::cout << "\n--- Select Video Source ---\n";
+            std::cout << "1. WebRTC Camera\n";
+            std::cout << "2. OpenCV Camera\n";
+            std::cout << "3. Monitor Capture\n";
+            std::cout << "4. Window Capture\n";
+            std::cout << "0. Skip Video\n";
+            
+            int choice = ReadIndex(">>> choice = ", 0, 4, false);
+
+            rtc::scoped_refptr<webrtc::VideoTrackInterface> video_track = nullptr;
+
+            switch(choice) {
+                case 1:
+                    video_track = SelectAndCreateVideoTrack(tm, LocalTrackManager::VideoTrackType::kWebRTC);
+                    break;
+                case 2:
+                    video_track = SelectAndCreateVideoTrack(tm, LocalTrackManager::VideoTrackType::kOpenCV);
+                    break;
+                case 3:
+                    video_track = SelectAndCreateVideoTrack(tm, LocalTrackManager::VideoTrackType::kMonitor);
+                    break;
+                case 4:
+                    video_track = SelectAndCreateVideoTrack(tm, LocalTrackManager::VideoTrackType::kWindow);
+                    break;
+                case 0:
+                default:
+                    std::cout << "Skipping video track creation.\n";
+                    break;
+            }
+
+            if (video_track && audio_track)
+            {
+                LOGI("MAIN", (std::string("Got track: kind=") + video_track->kind() + ", id=" + video_track->id()).c_str());
+                LOGI("MAIN", (std::string("Got track: kind=") + audio_track->kind() + ", id=" + audio_track->id()).c_str());
+                auto apid = client.startProducing(audio_track, 300);
+                auto vpid = client.startProducing(video_track, 300);
+                int gid = client.setGroup(0, vpid, apid, 300);
+                LOGI("set_group", "gruop: " << gid << "  vpid = " << vpid << " apid: " << apid);
+            }
+            else if (audio_track)
+            {
+                LOGI("MAIN", "Producing audio only.");
+                LOGI("MAIN", (std::string("Got track: kind=") + audio_track->kind() + ", id=" + audio_track->id()).c_str());
+                auto apid = client.startProducing(audio_track, 300);
+                int gid = client.setGroup(0, "", apid, 300);
+                LOGI("set_group", "gruop: " << gid << " apid: " << apid);
+            }
+            else
+            {
+                LOGI("MAIN", "No tracks to produce.");
+            }
         }
-        else
-        {
-            LOGI("MAIN", "No track selected.");
-        }
-    }
         json j = {
             {"log", {{"per_block", {{{"closed_frames", 0}, {"end_ms", 2000}, {"label", "NO_CAMERA"}, {"noface_frames", 0}, {"open_frames", 0}, {"open_ratio", 0.0}, {"start_ms", 0}, {"total_frames", 0}}}}, {"summary", {{"blocks", 1}, {"frame_open_ratio", 0.0}, {"no_camera_blocks", 1}, {"noface_blocks", 0}, {"notopen_blocks", 0}, {"open_blocks", 0}, {"total_closed", 0}, {"total_frames", 0}, {"total_noface", 0}, {"total_open", 0}}}}}};
         try {
