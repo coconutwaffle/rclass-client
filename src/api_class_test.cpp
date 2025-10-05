@@ -195,13 +195,15 @@ int ReadIndex(const std::string &prompt, int min, int max, bool allow_cancel = t
 
 rtc::scoped_refptr<webrtc::MediaStreamTrackInterface>
 RunLocalTrackManagerInteractive(LocalTrackManager &tm,
-                                LocalTrackManager::TrackType type)
+                                LocalTrackManager::VideoDeviceType type)
 {
     std::vector<DeviceInfo> devices;
-    if (type == LocalTrackManager::TrackType::Audio) {
-        devices = tm.getAudioDevices();
+    if (type == LocalTrackManager::VideoDeviceType::WebRTC) {
+        devices = tm.getVideoDevices(LocalTrackManager::VideoDeviceType::WebRTC);
+    } else if (type == LocalTrackManager::VideoDeviceType::OpenCV) {
+        devices = tm.getVideoDevices(LocalTrackManager::VideoDeviceType::OpenCV);
     } else {
-        devices = tm.getVideoDevices();
+        devices = tm.getAudioDevices();
     }
 
     if (devices.empty())
@@ -211,10 +213,12 @@ RunLocalTrackManagerInteractive(LocalTrackManager &tm,
     }
 
     std::cout << "\n=============================\n";
-    if (type == LocalTrackManager::TrackType::Audio)
-        std::cout << " Audio Device List\n";
+    if (type == LocalTrackManager::VideoDeviceType::WebRTC)
+        std::cout << " WebRTC Video Device List\n";
+    else if (type == LocalTrackManager::VideoDeviceType::OpenCV)
+        std::cout << " OpenCV Video Device List\n";
     else
-        std::cout << " Video Device List\n";
+        std::cout << " Audio Device List\n";
     std::cout << "-----------------------------\n";
 
     for (size_t i = 0; i < devices.size(); ++i)
@@ -230,7 +234,15 @@ RunLocalTrackManagerInteractive(LocalTrackManager &tm,
         return nullptr;
     }
 
-    auto selected_track = tm.GetTrack(type, index);
+    rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> selected_track;
+    if (type == LocalTrackManager::VideoDeviceType::WebRTC) {
+        selected_track = tm.GetVideoTrack(LocalTrackManager::VideoTrackType::kWebRTC, index);
+    } else if (type == LocalTrackManager::VideoDeviceType::OpenCV) {
+        selected_track = tm.GetVideoTrack(LocalTrackManager::VideoTrackType::kOpenCV, index);
+    } else {
+        selected_track = tm.GetAudioTrack(index);
+    }
+    
     if (!selected_track)
     {
         std::cout << "[Error] Failed to create track.\n";
@@ -350,17 +362,17 @@ int main(int argc, char* argv[])
             int deleted = client.delGroup(newId);
             LOGI("GROUP", "Deleted group id = " + std::to_string(deleted));
         }
-        if(false)
+        if(true)
         {
-        auto audio_track = RunLocalTrackManagerInteractive(tm, LocalTrackManager::TrackType::Audio);
+        auto audio_track = tm.GetAudioTrack(0); // Use default audio device
 
         char answer;
         std::cout << "cv video (y/n): ";
         std::cin >> answer;
         std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
         auto video_track = (answer == 'y' || answer == 'Y')
-                               ? RunLocalTrackManagerInteractive(tm, LocalTrackManager::TrackType::VideoOpenCV)
-                               : RunLocalTrackManagerInteractive(tm, LocalTrackManager::TrackType::Video);
+                               ? tm.GetVideoTrack(LocalTrackManager::VideoTrackType::kOpenCV, 0)
+                               : tm.GetVideoTrack(LocalTrackManager::VideoTrackType::kWebRTC, 0);
         if (video_track && audio_track)
         {
             LOGI("MAIN", (std::string("Got track: kind=") + video_track->kind() + ", id=" + video_track->id()).c_str());

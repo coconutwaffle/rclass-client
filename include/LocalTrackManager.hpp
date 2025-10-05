@@ -9,12 +9,17 @@
 // STL
 #include <string>
 #include <vector>
+#include <memory>
 
 // Local / Export
 #include <export_api.hpp>
 #include <opencv2/opencv.hpp>
 #include <detect_eyes.hpp>
-#include <memory>
+
+// Forward declaration
+namespace webrtc {
+    class VideoTrackSource;
+}
 
 struct DeviceInfo {
     std::string name;
@@ -24,10 +29,11 @@ struct DeviceInfo {
 
 class EXPORT_API LocalTrackManager {
 public:
-    enum class TrackType {
-        Audio,
-        Video,
-        VideoOpenCV
+    enum class VideoTrackType {
+        kWebRTC,
+        kOpenCV,
+        // kScreen, 
+        // kWindow, 
     };
 
     enum class VideoDeviceType {
@@ -37,26 +43,32 @@ public:
     };
 
     LocalTrackManager(std::shared_ptr<EyesDetector> idect);
+    ~LocalTrackManager();
 
-    // 디바이스 목록 출력
+    // Device lists
     std::vector<DeviceInfo> getVideoDevices(VideoDeviceType type = VideoDeviceType::All);
     std::vector<DeviceInfo> getAudioDevices();
 
+    // Track creation
+    rtc::scoped_refptr<webrtc::AudioTrackInterface> GetAudioTrack(int index);
+    rtc::scoped_refptr<webrtc::VideoTrackInterface> GetVideoTrack(VideoTrackType type, int index);
+
+    // OpenCV tests
     void test_cv();
     void test_cv_camera();
-    // 최종 Track 반환
-    rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> GetTrack(TrackType t, int index);
-    ~LocalTrackManager();
 
 private:
+    rtc::scoped_refptr<webrtc::VideoTrackSource> CreateVideoSource(VideoTrackType type, int index);
+    
+    std::vector<std::string> ListAudioDevices();
+    std::vector<std::string> ListVideoDevices();
+    std::vector<std::string> ListOpenCvVideoDevices();
+
     std::unique_ptr<rtc::Thread> network_thread;
     std::unique_ptr<rtc::Thread> worker_thread;
     std::unique_ptr<rtc::Thread> signaling_thread;
     rtc::scoped_refptr<webrtc::PeerConnectionFactoryInterface> factory;
     std::unique_ptr<webrtc::TaskQueueFactory> task_queue_factory;
     rtc::scoped_refptr<webrtc::AudioDeviceModule> adm;
-    std::vector<std::string> ListAudioDevices();
-    std::vector<std::string> ListVideoDevices();
-    std::vector<std::string> ListOpenCvVideoDevices();
     std::shared_ptr<EyesDetector> idect_;
 };

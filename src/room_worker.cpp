@@ -494,8 +494,8 @@ void RoomWorker::startPublishing(int videoIndex, bool isOpencv, int audioIndex)
         stopPublishing();
 
         if (videoIndex >= 0) {
-            auto type = isOpencv ? LocalTrackManager::TrackType::VideoOpenCV : LocalTrackManager::TrackType::Video;
-            localVideoTrack_ = local_->GetTrack(type, videoIndex);
+            auto type = isOpencv ? LocalTrackManager::VideoTrackType::kOpenCV : LocalTrackManager::VideoTrackType::kWebRTC;
+            localVideoTrack_ = local_->GetVideoTrack(type, videoIndex);
             if (localVideoTrack_) {
                 videoProducerId_ = core_->startProducing(localVideoTrack_);
                 LOGI("RoomWorker", "Video producer created: " << videoProducerId_);
@@ -509,7 +509,7 @@ void RoomWorker::startPublishing(int videoIndex, bool isOpencv, int audioIndex)
         }
 
         if (audioIndex >= 0) {
-            localAudioTrack_ = local_->GetTrack(LocalTrackManager::TrackType::Audio, audioIndex);
+            localAudioTrack_ = local_->GetAudioTrack(audioIndex);
             if (localAudioTrack_) {
                 audioProducerId_ = core_->startProducing(localAudioTrack_);
                 LOGI("RoomWorker", "Audio producer created: " << audioProducerId_);
