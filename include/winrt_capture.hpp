@@ -25,6 +25,10 @@ public:
 
     bool getWindowList(std::vector<std::wstring>& outList);
     bool selectWindow(int index);
+    
+    bool getMonitorList(std::vector<std::wstring>& outList);
+    bool selectMonitor(int index);
+
     bool initialize();
 
     void setOnFrame(std::function<void(const cv::Mat&)> callback);

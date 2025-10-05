@@ -10,8 +10,6 @@
 #include <roapi.h>
 #include <windows.graphics.capture.interop.h>
 #include <windows.graphics.directx.direct3d11.interop.h>
-#include <io.h>
-#include <fcntl.h>
 
 // WinRT (C++/WinRT)
 #include <winrt/base.h>
@@ -33,8 +31,11 @@ namespace wf = winrt::Windows::Foundation;
 using winrt::com_ptr;
 
 struct WinRTCapture::Impl {
-    HWND hwnd_{};
+    HWND selectedWindow{};
     std::vector<HWND> windowHandles;
+
+    std::vector<HMONITOR> monitorHandles;
+    HMONITOR selectedMonitor = nullptr;
 
     // GPU 선택 관련
     std::vector<winrt::com_ptr<IDXGIAdapter>> adapters;
@@ -72,7 +73,8 @@ struct WinRTCapture::Impl {
     // Initialization helpers
     bool createD3DDevice();
     bool createWinRTDevice();
-    bool createCaptureItem();
+    bool createCaptureItemforWindow();
+    bool createCaptureItemForMonitor(HMONITOR hmon);
     bool createCaptureSession();
 
     // Frame capture helpers
@@ -132,10 +134,45 @@ bool WinRTCapture::selectWindow(int index) {
     if (index < 0 || static_cast<size_t>(index) >= handles.size())
         return false;
 
-    impl_->hwnd_ = handles[index];
-    return impl_->hwnd_ != nullptr;
+    impl_->selectedWindow = handles[index];
+    return impl_->selectedWindow != nullptr;
 }
 
+bool WinRTCapture::getMonitorList(std::vector<std::wstring>& outList) {
+    if (!impl_) return false;
+    outList.clear();
+
+    impl_->monitorHandles.clear();
+
+    auto data = std::make_pair(&outList, &impl_->monitorHandles);
+
+    EnumDisplayMonitors(nullptr, nullptr,
+        [](HMONITOR hMon, HDC, LPRECT, LPARAM p) -> BOOL {
+            auto [titles, handles] = *reinterpret_cast<std::pair<
+                std::vector<std::wstring>*, std::vector<HMONITOR>*>*>(p);
+            MONITORINFOEXW mi{ sizeof(mi) };
+            if (GetMonitorInfoW(hMon, &mi)) {
+                titles->push_back(mi.szDevice);
+                handles->push_back(hMon);
+            }
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&data)
+    );
+
+    return !outList.empty();
+}
+
+
+bool WinRTCapture::selectMonitor(int index) {
+    if (!impl_) return false;
+    const auto& mons = impl_->monitorHandles;
+    if (index < 0 || static_cast<size_t>(index) >= mons.size()) return false;
+
+    impl_->selectedMonitor = mons[index];
+    impl_->selectedWindow = nullptr; // 창 대신 모니터를 선택
+    return true;
+}
 
 bool WinRTCapture::Impl::createD3DDevice() {
     HRESULT hr = E_FAIL;
@@ -180,8 +217,10 @@ bool WinRTCapture::Impl::createD3DDevice() {
         DXGI_ADAPTER_DESC desc{};
         selected->GetDesc(&desc);
 
-        std::wcout << L"[INFO] Trying to create D3D11 device on GPU: "
-                   << desc.Description << std::endl;
+        std::wstring gpuName = desc.Description;
+        std::string gpuNameUtf8(gpuName.begin(), gpuName.end());
+        std::cout << "[INFO] Trying to create D3D11 device on GPU: "
+                << gpuNameUtf8 << std::endl;
 
         hr = D3D11CreateDevice(
             selected.get(),
@@ -196,15 +235,17 @@ bool WinRTCapture::Impl::createD3DDevice() {
         );
 
         if (SUCCEEDED(hr)) {
-            std::wcout << L"[INFO] D3D11 device created successfully on "
-                       << desc.Description << L" (FeatureLevel 0x"
-                       << std::hex << (int)fl << std::dec << L")" << std::endl;
+            std::cout << "[INFO] D3D11 device created successfully on "
+                    << gpuNameUtf8 << " (FeatureLevel 0x"
+                    << std::hex << static_cast<int>(fl) << std::dec << ")"
+                    << std::endl;
             return true;
         }
 
-        std::wcerr << L"[WARN] Failed to create device on GPU "
-                   << desc.Description << L" (hr=0x"
-                   << std::hex << (unsigned)hr << std::dec << L"). Falling back to CPU..." << std::endl;
+        std::cerr << "[WARN] Failed to create device on GPU "
+                << gpuNameUtf8 << " (hr=0x"
+                << std::hex << static_cast<unsigned>(hr) << std::dec
+                << "). Falling back to CPU..." << std::endl;
     }
 
     // 5️⃣ CPU (WARP) fallback
@@ -221,13 +262,13 @@ bool WinRTCapture::Impl::createD3DDevice() {
     );
 
     if (SUCCEEDED(hr)) {
-        std::wcout << L"[INFO] D3D11 device created using CPU (WARP) fallback. FeatureLevel 0x"
-                   << std::hex << (int)fl << std::dec << std::endl;
+        std::cout << "[INFO] D3D11 device created using CPU (WARP) fallback. FeatureLevel 0x"
+                << std::hex << static_cast<int>(fl) << std::dec << std::endl;
         return true;
     }
 
-    std::wcerr << L"[ERROR] Failed to create any D3D11 device. hr=0x"
-               << std::hex << (unsigned)hr << std::dec << std::endl;
+    std::cerr << "[ERROR] Failed to create any D3D11 device. hr=0x"
+            << std::hex << static_cast<unsigned>(hr) << std::dec << std::endl;
     return false;
 }
 
@@ -259,7 +300,7 @@ bool WinRTCapture::Impl::createWinRTDevice() {
     }
 }
 
-bool WinRTCapture::Impl::createCaptureItem() {
+bool WinRTCapture::Impl::createCaptureItemforWindow() {
     try {
         com_ptr<IGraphicsCaptureItemInterop> interop;
         const winrt::hstring classId{ L"Windows.Graphics.Capture.GraphicsCaptureItem" };
@@ -272,7 +313,7 @@ bool WinRTCapture::Impl::createCaptureItem() {
 
         wgc::GraphicsCaptureItem newItem{ nullptr };
         hr = interop->CreateForWindow(
-            hwnd_,
+            selectedWindow,
             winrt::guid_of<wgc::GraphicsCaptureItem>(),
             winrt::put_abi(newItem)
         );
@@ -281,14 +322,52 @@ bool WinRTCapture::Impl::createCaptureItem() {
         return item != nullptr;
     }
     catch (winrt::hresult_error const& e) {
-        std::wcerr << L"Error in createCaptureItem: " << e.message().c_str() << std::endl;
+        std::wcerr << L"Error in createCaptureItemforWindow: " << e.message().c_str() << std::endl;
         return false;
     }
     catch (std::exception const& e) {
-        std::wcerr << L"Error in createCaptureItem: " << e.what() << std::endl;
+        std::wcerr << L"Error in createCaptureItemforWindow: " << e.what() << std::endl;
         return false;
     }
 }
+
+bool WinRTCapture::Impl::createCaptureItemForMonitor(HMONITOR hmon) {
+    try {
+        com_ptr<IGraphicsCaptureItemInterop> interop;
+        const winrt::hstring classId{ L"Windows.Graphics.Capture.GraphicsCaptureItem" };
+        HRESULT hr = ::RoGetActivationFactory(
+            reinterpret_cast<HSTRING>(winrt::get_abi(classId)),
+            __uuidof(IGraphicsCaptureItemInterop),
+            interop.put_void()
+        );
+        if (FAILED(hr)) {
+            std::wcerr << L"[ERROR] RoGetActivationFactory failed. hr=0x"
+                       << std::hex << (unsigned)hr << std::dec << std::endl;
+            return false;
+        }
+
+        wgc::GraphicsCaptureItem newItem{ nullptr };
+        hr = interop->CreateForMonitor(
+            hmon,
+            winrt::guid_of<wgc::GraphicsCaptureItem>(),
+            winrt::put_abi(newItem)
+        );
+        if (FAILED(hr)) {
+            std::wcerr << L"[ERROR] CreateForMonitor failed. hr=0x"
+                       << std::hex << (unsigned)hr << std::dec << std::endl;
+            return false;
+        }
+
+        item = newItem;
+        return item != nullptr;
+    }
+    catch (winrt::hresult_error const& e) {
+        std::wcerr << L"[EXCEPTION] " << e.message().c_str() << std::endl;
+        return false;
+    }
+}
+
+
 
 bool WinRTCapture::Impl::createCaptureSession() {
     try {
@@ -352,11 +431,34 @@ bool WinRTCapture::Impl::createCaptureSession() {
 
 bool WinRTCapture::initialize() {
     try {
-        if (!impl_ || !impl_->hwnd_) return false;
+        if (!impl_) {
+            std::wcerr << L"[ERROR] Impl is null.\n";
+            return false;
+        }
+        if (!impl_->selectedWindow && !impl_->selectedMonitor) {
+            std::wcerr << L"[ERROR] No window or monitor selected.\n";
+            return false;
+        }
 
-        if (!impl_->createD3DDevice() ||
-            !impl_->createWinRTDevice() ||
-            !impl_->createCaptureItem()) {
+        if (!impl_->createD3DDevice()) {
+            std::wcerr << L"[ERROR] createD3DDevice() failed.\n";
+            return false;
+        }
+
+        if (!impl_->createWinRTDevice()) {
+            std::wcerr << L"[ERROR] createWinRTDevice() failed.\n";
+            return false;
+        }
+
+        bool ok = false;
+        if (impl_->selectedWindow) {
+            ok = impl_->createCaptureItemforWindow();
+        } else if (impl_->selectedMonitor) {
+            ok = impl_->createCaptureItemForMonitor(impl_->selectedMonitor);
+        }
+
+        if (!ok) {
+            std::wcerr << L"[ERROR] Failed to create capture item.\n";
             return false;
         }
 
@@ -364,20 +466,24 @@ bool WinRTCapture::initialize() {
         impl_->width_ = size.Width;
         impl_->height_ = size.Height;
 
-        if (impl_->width_ == 0 || impl_->height_ == 0) return false;
+        if (impl_->width_ == 0 || impl_->height_ == 0) {
+            std::wcerr << L"[ERROR] Invalid capture size (0x0).\n";
+            return false;
+        }
 
         if (!impl_->createCaptureSession()) {
+            std::wcerr << L"[ERROR] createCaptureSession() failed.\n";
             return false;
         }
 
         return true;
     }
     catch (winrt::hresult_error const& e) {
-        std::wcerr << L"Error in initialize: " << e.message().c_str() << std::endl;
+        std::wcerr << L"[EXCEPTION] initialize(): " << e.message().c_str() << std::endl;
         return false;
     }
     catch (std::exception const& e) {
-        std::wcerr << L"Error in initialize: " << e.what() << std::endl;
+        std::wcerr << L"[EXCEPTION] initialize(): " << e.what() << std::endl;
         return false;
     }
 }
@@ -509,13 +615,18 @@ void WinRTCapture::Impl::listGPU() {
         adapter->GetDesc(&desc);
 
         adapters.push_back(adapter);
-        std::wcout << L"[" << i << L"] " << desc.Description
-                   << L" | VRAM: " << (desc.DedicatedVideoMemory / (1024 * 1024)) << L" MB"
-                   << std::endl;
+
+        // GPU 이름(wchar_t → UTF-8 변환)
+        std::wstring name(desc.Description);
+        std::string nameUtf8(name.begin(), name.end());
+
+        std::cout << "[" << i << "] " << nameUtf8
+                << " | VRAM: " << (desc.DedicatedVideoMemory / (1024 * 1024)) << " MB"
+                << std::endl;
     }
 
     if (adapters.empty()) {
-        std::wcout << L"[INFO] No GPUs found (only WARP available)." << std::endl;
+        std::cout << "[INFO] No GPUs found (only WARP available)." << std::endl;
     }
 }
 
@@ -528,11 +639,15 @@ bool WinRTCapture::Impl::selectGPU(int index) {
 
     selectedGPUIndex = index;
     if (index == -1) {
-        std::wcout << L"[INFO] Auto-selecting GPU with largest VRAM." << std::endl;
+        std::cout << "[INFO] Auto-selecting GPU with largest VRAM." << std::endl;
     } else {
         DXGI_ADAPTER_DESC desc{};
         adapters[index]->GetDesc(&desc);
-        std::wcout << L"[INFO] Selected GPU [" << index << L"]: " << desc.Description << std::endl;
+
+        std::wstring name(desc.Description);
+        std::string nameUtf8(name.begin(), name.end());
+
+        std::cout << "[INFO] Selected GPU [" << index << "]: " << nameUtf8 << std::endl;
     }
     return true;
 }
@@ -557,34 +672,88 @@ void WinRTCapture::stopAsync() {
     }
 }
 
+#include <fcntl.h>
+#include <io.h>
+#include <iostream>
+#include <locale>
+#include <codecvt>
+
 int run_winrt_capture() {
-    _setmode(_fileno(stdout), _O_U16TEXT);
-    _setmode(_fileno(stderr), _O_U16TEXT);
+    // UTF-8 콘솔 모드
+    SetConsoleOutputCP(CP_UTF8);
+    SetConsoleCP(CP_UTF8);
+    _setmode(_fileno(stdout), _O_TEXT);
+    _setmode(_fileno(stderr), _O_TEXT);
+
+    auto to_utf8 = [](const std::wstring& wstr) {
+        std::wstring_convert<std::codecvt_utf8<wchar_t>> conv;
+        return conv.to_bytes(wstr);
+    };
 
     WinRTCapture cap;
-    std::vector<std::wstring> list;
+    std::cout << "1. 창 캡처\n2. 전체 화면 캡처\n선택: ";
+    int mode;
+    std::cin >> mode;
 
-    if (!cap.getWindowList(list)) {
-        std::wcerr << L"창 목록을 가져오지 못했습니다.\n";
-        return 1;
+    if (mode == 1) {
+        std::vector<std::wstring> list;
+        if (!cap.getWindowList(list) || list.empty()) {
+            std::cerr << "[ERROR] 창 목록을 가져오지 못했습니다.\n";
+            return 1;
+        }
+
+        std::cout << "==== 실행 중인 창 목록 ====\n";
+        for (size_t i = 0; i < list.size(); ++i)
+            std::cout << i << ": " << to_utf8(list[i]) << "\n";
+        std::cout << "==========================\n";
+
+        std::cout << "캡처할 창 번호: ";
+        int idx;
+        std::cin >> idx;
+
+        if (idx < 0 || static_cast<size_t>(idx) >= list.size()) {
+            std::cerr << "[ERROR] 잘못된 인덱스입니다.\n";
+            return 1;
+        }
+
+        if (!cap.selectWindow(idx)) {
+            std::cerr << "[ERROR] 창 선택 실패.\n";
+            return 1;
+        }
     }
+    else if (mode == 2) {
+        std::vector<std::wstring> mons;
+        if (!cap.getMonitorList(mons) || mons.empty()) {
+            std::cerr << "[ERROR] 모니터 목록을 가져오지 못했습니다.\n";
+            return 1;
+        }
 
-    std::wcout << L"==== 실행 중인 창 목록 ====\n";
-    for (size_t i = 0; i < list.size(); ++i)
-        std::wcout << i << L": " << list[i] << L"\n";
-    std::wcout << L"==========================\n";
+        std::cout << "==== 연결된 모니터 목록 ====\n";
+        for (size_t i = 0; i < mons.size(); ++i)
+            std::cout << i << ": " << to_utf8(mons[i]) << "\n";
+        std::cout << "==========================\n";
 
-    std::wcout << L"캡처할 창 번호: ";
-    int idx;
-    std::wcin >> idx;
+        std::cout << "캡처할 모니터 번호: ";
+        int idx;
+        std::cin >> idx;
 
-    if (!cap.selectWindow(idx)) {
-        std::wcerr << L"잘못된 인덱스입니다.\n";
+        if (idx < 0 || static_cast<size_t>(idx) >= mons.size()) {
+            std::cerr << "[ERROR] 잘못된 인덱스입니다.\n";
+            return 1;
+        }
+
+        if (!cap.selectMonitor(idx)) {
+            std::cerr << "[ERROR] 모니터 선택 실패.\n";
+            return 1;
+        }
+    }
+    else {
+        std::cerr << "[ERROR] 잘못된 모드 선택입니다. (1 또는 2)\n";
         return 1;
     }
 
     if (!cap.initialize()) {
-        std::wcerr << L"초기화 실패.\n";
+        std::cerr << "[ERROR] 초기화 실패.\n";
         return 1;
     }
 
@@ -596,10 +765,11 @@ int run_winrt_capture() {
         }
     });
 
-    std::wcout << L"ESC를 누르면 종료됩니다.\n";
+    std::cout << "ESC를 누르면 종료됩니다.\n";
     while (cv::waitKey(10) != 27);
 
     cap.stopAsync();
     cap.release();
+    cv::destroyAllWindows();
     return 0;
 }
