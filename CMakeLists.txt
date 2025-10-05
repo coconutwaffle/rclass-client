@@ -124,6 +124,9 @@ add_library(MyMediasoupAPI SHARED
 add_library(winrt_capture STATIC
     src/winrt_capture.cpp
     src/dwm_capture.cpp
+    src/capture_targets.cpp
+    src/gpu_manager.cpp
+    src/d3d_device_factory.cpp
 )
 #target_compile_features(winrt_capture PRIVATE cxx_std_20)
 target_include_directories(winrt_capture PUBLIC include)
