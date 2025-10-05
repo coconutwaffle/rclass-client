@@ -1,4 +1,7 @@
 #include "winrt_capture.hpp"
+#include <thread>
+#include <atomic>
+#include <functional>
 
 #include <opencv2/opencv.hpp>
 
@@ -58,6 +61,13 @@ struct WinRTCapture::Impl {
     // GPU 관련 메서드
     void listGPU();
     bool selectGPU(int index);
+
+    std::function<void(const cv::Mat&)> onFrameMat;
+    std::function<void(winrt::com_ptr<ID3D11Texture2D>)> onFrameTex;
+    std::atomic<bool> running{ false };
+    std::thread captureThread;
+
+    void asyncLoop();
 
     // Initialization helpers
     bool createD3DDevice();
@@ -285,7 +295,7 @@ bool WinRTCapture::Impl::createCaptureSession() {
         framePool = wgc::Direct3D11CaptureFramePool::Create(
             winrtDevice,
             wg::DirectX::DirectXPixelFormat::B8G8R8A8UIntNormalized,
-            2, // buffers
+            4, // buffers
             item.Size()
         );
         if (!framePool) return false;
@@ -300,6 +310,32 @@ bool WinRTCapture::Impl::createCaptureSession() {
             // This can fail if the app doesn't have the required permissions.
             // In that case, the border will remain, but capture will still work.
         }
+
+        framePool.FrameArrived([this](auto&, auto&) {
+            try {
+                auto frame = framePool.TryGetNextFrame();
+                if (!frame) return;
+
+                recreateFramePoolIfNeeded(frame);
+                auto tex = getTextureFromFrame(frame);
+                if (!tex) return;
+
+                // GPU Texture 콜백 (zero-copy)
+                if (onFrameTex) {
+                    onFrameTex(tex);
+                }
+
+                // CPU Mat 콜백
+                if (onFrameMat) {
+                    cv::Mat mat;
+                    if (copyTextureToMat(tex.get(), mat))
+                        onFrameMat(mat);
+                }
+            }
+            catch (const winrt::hresult_error& e) {
+                std::wcerr << L"[FrameArrived] " << e.message().c_str() << std::endl;
+            }
+        });
 
         session.StartCapture();
         return true;
@@ -444,26 +480,6 @@ bool WinRTCapture::Impl::copyTextureToMat(ID3D11Texture2D* srcTex, cv::Mat& mat)
     }
 }
 
-bool WinRTCapture::captureFrame(cv::Mat& frame) {
-    if (!impl_ || !impl_->framePool || !impl_->session) return false;
-
-    try {
-        auto nextFrame = impl_->framePool.TryGetNextFrame();
-        if (!nextFrame) return false;
-
-        impl_->recreateFramePoolIfNeeded(nextFrame);
-
-        auto srcTex = impl_->getTextureFromFrame(nextFrame);
-        if (!srcTex) return false;
-
-        return impl_->copyTextureToMat(srcTex.get(), frame);
-    }
-    catch (winrt::hresult_error const& e) {
-        std::wcerr << L"Capture frame error: " << e.message().c_str() << std::endl;
-        return false;
-    }
-}
-
 void WinRTCapture::release() {
     if (!impl_) return;
     if (impl_->session) { impl_->session.Close(); impl_->session = nullptr; }
@@ -521,17 +537,35 @@ bool WinRTCapture::Impl::selectGPU(int index) {
     return true;
 }
 
+void WinRTCapture::setOnFrame(std::function<void(const cv::Mat&)> callback) {
+    if (!impl_) return;
+    impl_->onFrameMat = std::move(callback);
+}
+void WinRTCapture::setOnFrame(std::function<void(winrt::com_ptr<ID3D11Texture2D>)> callback) {
+    if (!impl_) return;
+    impl_->onFrameTex = std::move(callback);
+}
+void WinRTCapture::stopAsync() {
+    if (!impl_) return;
+    if (impl_->session) {
+        impl_->session.Close();
+        impl_->session = nullptr;
+    }
+    if (impl_->framePool) {
+        impl_->framePool.Close();
+        impl_->framePool = nullptr;
+    }
+}
 
-extern "C" __declspec(dllexport) int run_winrt_capture() {
+int run_winrt_capture() {
     _setmode(_fileno(stdout), _O_U16TEXT);
     _setmode(_fileno(stderr), _O_U16TEXT);
-    // --- End of Test ---
 
     WinRTCapture cap;
     std::vector<std::wstring> list;
-    cap.getWindowList(list);
-    if (list.empty()) {
-        std::wcerr << L"창이 없습니다.\n";
+
+    if (!cap.getWindowList(list)) {
+        std::wcerr << L"창 목록을 가져오지 못했습니다.\n";
         return 1;
     }
 
@@ -539,27 +573,33 @@ extern "C" __declspec(dllexport) int run_winrt_capture() {
     for (size_t i = 0; i < list.size(); ++i)
         std::wcout << i << L": " << list[i] << L"\n";
     std::wcout << L"==========================\n";
-    std::wcout << L"캡처할 창 번호: ";
-    int idx; std::wcin >> idx;
 
-    if (!cap.selectWindow(idx) || !cap.initialize()) {
-        std::wcerr << L"초기화 실패\n";
+    std::wcout << L"캡처할 창 번호: ";
+    int idx;
+    std::wcin >> idx;
+
+    if (!cap.selectWindow(idx)) {
+        std::wcerr << L"잘못된 인덱스입니다.\n";
         return 1;
     }
 
-    const char* windowName = "WinRT Capture";
-    cv::namedWindow(windowName, cv::WINDOW_AUTOSIZE);
-
-    while (cv::getWindowProperty(windowName, cv::WND_PROP_VISIBLE) >= 1) {
-        cv::Mat frame;
-        if (cap.captureFrame(frame) && !frame.empty()) {
-            cv::imshow(windowName, frame);
-        }
-
-        if (cv::waitKey(1) == 27) break; // ESC
+    if (!cap.initialize()) {
+        std::wcerr << L"초기화 실패.\n";
+        return 1;
     }
 
+    // onFrame 콜백 설정
+    cap.setOnFrame([](const cv::Mat& frame) {
+        if (!frame.empty()) {
+            cv::imshow("WinRT Async Capture", frame);
+            cv::waitKey(1);
+        }
+    });
+
+    std::wcout << L"ESC를 누르면 종료됩니다.\n";
+    while (cv::waitKey(10) != 27);
+
+    cap.stopAsync();
     cap.release();
-    cv::destroyAllWindows();
     return 0;
 }

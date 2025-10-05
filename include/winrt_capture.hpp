@@ -3,6 +3,10 @@
 #include <string>
 #include <vector>
 #include <memory>
+#include <functional>
+#include <export_api.hpp>
+#include <d3d11_4.h>
+#include <winrt/base.h>
 
 namespace cv {
     class Mat;
@@ -22,7 +26,12 @@ public:
     bool getWindowList(std::vector<std::wstring>& outList);
     bool selectWindow(int index);
     bool initialize();
-    bool captureFrame(cv::Mat& frame);
+
+    void setOnFrame(std::function<void(const cv::Mat&)> callback);
+    void setOnFrame(std::function<void(winrt::com_ptr<ID3D11Texture2D>)> callback);
+
+    void stopAsync();
+
     void release();
 
 private:
@@ -30,4 +39,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-extern "C" __declspec(dllexport) int run_winrt_capture();
+int run_winrt_capture();

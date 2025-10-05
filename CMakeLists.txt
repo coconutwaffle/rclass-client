@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.15)
 project(MyMediasoupAPI LANGUAGES CXX)
 
 # --- 1) 컴파일러/런타임/인코딩 옵션 ---
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -123,9 +123,8 @@ add_library(winrt_capture STATIC
     src/winrt_capture.cpp
     src/dwm_capture.cpp
 )
-target_compile_features(winrt_capture PRIVATE cxx_std_20)
+#target_compile_features(winrt_capture PRIVATE cxx_std_20)
 target_include_directories(winrt_capture PUBLIC include)
-target_compile_definitions(winrt_capture PRIVATE EXPORT)
 target_link_libraries(winrt_capture PRIVATE
     windowsapp
     d3d11

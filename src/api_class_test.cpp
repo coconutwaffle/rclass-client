@@ -19,6 +19,7 @@
 #include "rtc_base/thread.h"
 
 #include "raw_frame.hpp"
+#include <winrt_capture.hpp>
 
 using json = nlohmann::json;
 #include <iostream>
@@ -245,12 +246,6 @@ RunLocalTrackManagerInteractive(LocalTrackManager &tm,
 }
 
 extern "C" __declspec(dllexport) int run_dwm_capture();
-extern "C" __declspec(dllexport) int run_winrt_capture();
-//extern "C" __declspec(dllexport) void rt_test();
-#include <fcntl.h>
-#include <io.h>
-#include <locale>
-#include <Windows.h>
 
 using namespace std;
 int main(int argc, char* argv[])
