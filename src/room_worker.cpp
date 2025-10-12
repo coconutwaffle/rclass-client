@@ -467,7 +467,7 @@ void RoomWorker::getGroups(int timeoutMs)
 void RoomWorker::refreshDevices()
 {
     QVariantList videoDevices, audioDevices;
-    auto video_list = local_->getVideoDevices();
+    auto video_list = local_->getVideoDevices(LocalTrackManager::VideoDeviceType::OpenCV);
     for(const auto& dev : video_list) {
         QVariantMap d;
         d["name"] = QString::fromStdString(dev.name);
@@ -565,6 +565,136 @@ void RoomWorker::stopPublishing()
     } catch (const std::exception& e) {
         LOGE("RoomWorker", "Exception in stopPublishing: " << e.what());
         Q_EMIT publishingStopped(); // Ensure state is updated even on error
+    }
+}
+
+void RoomWorker::startPublishing(int videoIndex, int type_, int audioIndex)
+{
+    int newGroupId = -1;
+    rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> vtrack = nullptr;
+    rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> atrack = nullptr;
+    std::string vpId;
+    std::string apId;
+    LocalTrackManager::VideoTrackType type;
+    
+    if(type_ == 0) {
+        type = LocalTrackManager::VideoTrackType::kWebRTC;
+    } else if(type_ == 1) {
+        type = LocalTrackManager::VideoTrackType::kWindow;
+    } else if(type_ == 2) {
+        type = LocalTrackManager::VideoTrackType::kMonitor;
+    }
+    try {
+        if (videoIndex >= 0) {
+            vtrack = local_->GetVideoTrack(type, videoIndex);
+            if (vtrack) {
+                vpId = core_->startProducing(vtrack);
+                LOGI("RoomWorker", "Video producer created: " << vpId);
+
+            } else {
+                LOGE("RoomWorker", "Failed to create video track");
+            }
+        }
+
+        if (audioIndex >= 0) {
+            atrack = local_->GetAudioTrack(audioIndex);
+            if (atrack) {
+                apId = core_->startProducing(atrack);
+                LOGI("RoomWorker", "Audio producer created: " << apId);
+            } else {
+                LOGE("RoomWorker", "Failed to create audio track");
+            }
+        }
+
+        if (!vpId.empty() || !apId.empty()) {
+            vpId = vpId.empty() ? "NULL" : vpId;
+            apId = apId.empty() ? "NULL" : apId;
+            newGroupId = core_->setGroup(0, vpId, apId);
+            LOGI("RoomWorker", "Set group for publishing, new groupId: " << newGroupId);
+
+            GroupMediaInfo info;
+            info.videoTrack = vtrack;
+            info.audioTrack = atrack;
+            info.videoProducerId = vpId;
+            info.audioProducerId = apId;
+
+            localGroups[newGroupId] = info;
+
+            Q_EMIT groupPublished(
+                newGroupId,
+                QString::fromStdString(vpId),
+                vtrack.get(),
+                QString::fromStdString(apId),
+                atrack.get()
+            );
+        }
+    } catch (const std::exception& e) {
+        LOGE("RoomWorker", "Exception in startPublishing: " << e.what());
+        QJsonObject err;
+        err["from"] = QString::fromStdString("RoomWorker");
+        err["func"] = QString::fromStdString("startPublishing");
+        err["what"] = QString::fromStdString(e.what());
+        Q_EMIT errorCode(err);
+        try{
+            if(!vpId.empty()){
+                core_->stopProducing(vpId);
+            }
+            if(!apId.empty()){
+                core_->stopProducing(apId);
+            }
+            if (newGroupId > 0) {
+                core_->delGroup(newGroupId);
+                LOGI("RoomWorker", "Deleted (cleanup) group: " << newGroupId);
+                localGroups.erase(newGroupId);
+            }
+        } catch(const std::exception& cleanupErr)
+        {
+            LOGE("RoomWorker", "Exception during cleanup: " << cleanupErr.what());
+        }
+    }
+}
+
+void RoomWorker::stopPublishing(int groupId)
+{
+    try {
+        auto it = localGroups.find(groupId);
+        if (it == localGroups.end()) {
+            LOGI("RoomWorker", "stopPublishing: groupId not found -> " << groupId);
+            return;
+        }
+
+        GroupMediaInfo& info = it->second;
+
+        if (!info.videoProducerId.empty()) {
+            core_->stopProducing(info.videoProducerId);
+            LOGI("RoomWorker", "Stopped video producer: " << info.videoProducerId);
+            info.videoProducerId.clear();
+        }
+
+        if (!info.audioProducerId.empty()) {
+            core_->stopProducing(info.audioProducerId);
+            LOGI("RoomWorker", "Stopped audio producer: " << info.audioProducerId);
+            info.audioProducerId.clear();
+        }
+
+        // 그룹 삭제 요청
+        if (groupId > 0) {
+            core_->delGroup(groupId);
+            LOGI("RoomWorker", "Deleted group: " << groupId);
+        }
+
+        // 트랙 리소스 해제
+        info.videoTrack = nullptr;
+        info.audioTrack = nullptr;
+
+        // 맵에서 제거
+        localGroups.erase(it);
+
+        Q_EMIT groupStoped(groupId);
+
+    } catch (const std::exception& e) {
+        LOGE("RoomWorker", "Exception in stopPublishing: " << e.what());
+        Q_EMIT groupStoped(groupId);
     }
 }
 

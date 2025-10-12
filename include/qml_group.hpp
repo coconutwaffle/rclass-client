@@ -13,7 +13,7 @@ class GroupListModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(int count READ count NOTIFY countChanged FINAL)
 public:
-    enum Roles { GroupIdRole = Qt::UserRole + 1, VideoIdRole, AudioIdRole, ClientIdRole };
+    enum Roles { GroupIdRole = Qt::UserRole + 1, VideoIdRole, AudioIdRole, ClientIdRole, IsLocalRole };
     Q_ENUM(Roles)
 
     explicit GroupListModel(QObject* parent=nullptr) : QAbstractListModel(parent) {}
@@ -33,6 +33,7 @@ public:
             case VideoIdRole:  return o.value("video_id");
             case AudioIdRole:  return o.value("audio_id");
             case ClientIdRole: return o.value("clientId");
+            case IsLocalRole: return o.value("isLocal");
         }
         return {};
     }
@@ -42,7 +43,8 @@ public:
             { GroupIdRole,  "groupId"  },
             { VideoIdRole,  "video_id" },
             { AudioIdRole,  "audio_id" },
-            { ClientIdRole, "clientId" }
+            { ClientIdRole, "clientId" },
+            { IsLocalRole, "isLocal" }
         };
     }
     Q_INVOKABLE QVariantMap get(int row) const {
@@ -108,7 +110,10 @@ public Q_SLOTS:
     }
 
 private:
-    void upsertJson(const QJsonObject& obj) {
+    void upsertJson(const QJsonObject& objIn) {
+        QJsonObject obj = objIn;
+        if (!obj.contains("isLocal"))
+            obj["isLocal"] = false;
         LOGI("upsertJson", QJsonDocument(obj).toJson(QJsonDocument::Compact).toStdString());
         QJsonValue v = obj.value("groupId");
         if (v.isUndefined() || v.isNull())

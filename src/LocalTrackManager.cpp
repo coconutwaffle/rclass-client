@@ -155,13 +155,13 @@ std::vector<DeviceInfo> LocalTrackManager::getVideoDevices(VideoDeviceType type)
 {
     std::vector<DeviceInfo> devices;
 
-    if (type == VideoDeviceType::All || type == VideoDeviceType::OpenCV) {
+    if (type == VideoDeviceType::OpenCV) {
         // For now, let's assume one virtual OpenCV device.
         // The ListOpenCvVideoDevices implementation was probing, which is slow.
         devices.push_back({"OpenCV Virtual Camera", 0, true});
     }
 
-    if (type == VideoDeviceType::All || type == VideoDeviceType::WebRTC) {
+    if (type == VideoDeviceType::WebRTC) {
         auto webrtc_devices = ListVideoDevices();
         for (size_t i = 0; i < webrtc_devices.size(); ++i) {
             devices.push_back({webrtc_devices[i], static_cast<int>(i), false});

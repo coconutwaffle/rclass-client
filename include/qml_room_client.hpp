@@ -70,6 +70,9 @@ public:
     Q_INVOKABLE void startPublishing(const QVariantMap& videoDevice, const QVariantMap& audioDevice);
     Q_INVOKABLE void stopPublishing();
 
+    //type: 0: cam(webrtc), 1(window), 2(monitor)
+    Q_INVOKABLE void startGroupPublishing(const int videoIndex, const int type, int audioIndex);
+    Q_INVOKABLE void stopGroupPublishing(const int groupId);
     // Consuming
     Q_INVOKABLE void consumeVideo(const QString& producerId, const QString& kind="video");
     Q_INVOKABLE void consumeAudio(const QString& audioId, const QString& kind="audio");

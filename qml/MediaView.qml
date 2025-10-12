@@ -1,3 +1,4 @@
+// MediaView.qml
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -18,35 +19,15 @@ Rectangle {
     property var videoSource: null
     property var audioRenderer: null
 
+    signal requestFullView(var source, string userId)
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 2
         spacing: 2
 
-        Text {
-            text: "Group: " + root.groupId
-            color: "white"
-            font.pixelSize: 12
-        }
-        Text {
-            text: "User: " + root.userId
-            color: "white"
-            font.pixelSize: 12
-        }
-        Text {
-            text: "Video: " + root.videoId
-            color: "white"
-            font.pixelSize: 9
-            elide: Text.ElideRight
-            Layout.fillWidth: true
-        }
-        Text {
-            text: "Audio: " + root.audioId
-            color: "white"
-            font.pixelSize: 9
-            elide: Text.ElideRight
-            Layout.fillWidth: true
-        }
+        Text { text: "User: " + root.userId; color: "white"; font.pixelSize: 12 }
+
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -55,18 +36,14 @@ Rectangle {
                 id: videoOutput
                 anchors.fill: parent
                 visible: root.videoSource != null
-                
-                Component.onCompleted: {
-                    if (root.videoSource) {
-                        root.videoSource.videoSink = videoOutput.videoSink
-                    }
-                }
+
+                Component.onCompleted: if (root.videoSource) root.videoSource.videoSink = videoOutput.videoSink
+
                 Connections {
                     target: root
                     function onVideoSourceChanged() {
-                        if (root.videoSource) {
+                        if (root.videoSource)
                             root.videoSource.videoSink = videoOutput.videoSink
-                        }
                     }
                 }
             }
@@ -75,16 +52,21 @@ Rectangle {
                 anchors.fill: parent
                 color: "#333"
                 visible: root.videoSource == null
-                Text {
-                    anchors.centerIn: parent
-                    text: "Video Stream"
-                    color: "white"
-                }
+                Text { anchors.centerIn: parent; text: "No Video"; color: "white" }
             }
+
             Slider {
                 from: 0; to: 1
                 value: root.audioRenderer ? root.audioRenderer.volume : 1
                 onValueChanged: if (root.audioRenderer) root.audioRenderer.volume = value
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: {
+                    console.log("mouse event")
+                    root.requestFullView(root.videoSource, root.userId)
+                }
             }
         }
     }

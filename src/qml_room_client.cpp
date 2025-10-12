@@ -135,6 +135,22 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
                 classTimeModel_->reset(times);
             });
 
+    connect(worker_, &RoomWorker::groupPublished, this,
+        [this](int groupId, QString vpId, void* vtrack, QString apId, void* atrack) {
+            QVariantMap g;
+            g["groupId"]  = groupId;
+            g["video_id"] = vpId;
+            g["audio_id"] = apId;
+            g["clientId"] = this->userId_;
+            g["isLocal"]  = true;
+            Q_EMIT groupCreated(g);
+        });
+
+    connect(worker_, &RoomWorker::groupStoped, this,
+        [this](int groupId) {
+            Q_EMIT groupDeleted(groupId);
+        });
+
     bool ok;
     QMetaObject::invokeMethod(
     worker_, "initialize", Qt::BlockingQueuedConnection,
@@ -296,4 +312,18 @@ void QmlRoomClient::listClassTime(const QString& classId, int timeoutMs) {
     QMetaObject::invokeMethod(worker_, "listClassTime", Qt::QueuedConnection,
                               Q_ARG(QString, classId),
                               Q_ARG(int, timeoutMs));
+}
+
+void QmlRoomClient::startGroupPublishing(const int videoIndex, const int type, int audioIndex){
+        QMetaObject::invokeMethod(worker_, "startPublishing", 
+        Qt::QueuedConnection,
+                              Q_ARG(int, videoIndex),
+                              Q_ARG(int, type),
+                              Q_ARG(int, audioIndex));
+
+}
+void QmlRoomClient::stopGroupPublishing(const int groupId){
+        QMetaObject::invokeMethod(worker_, "stopPublishing", 
+        Qt::QueuedConnection,
+                              Q_ARG(int, groupId));
 }

@@ -38,7 +38,6 @@ public:
     };
 
     enum class VideoDeviceType {
-        All,
         OpenCV,
         WebRTC
     };
@@ -47,7 +46,7 @@ public:
     ~LocalTrackManager();
 
     // Device lists
-    std::vector<DeviceInfo> getVideoDevices(VideoDeviceType type = VideoDeviceType::All);
+    std::vector<DeviceInfo> getVideoDevices(VideoDeviceType type);
     std::vector<DeviceInfo> getAudioDevices();
     std::vector<DeviceInfo> getMonitors();
     std::vector<DeviceInfo> getWindows();

@@ -16,6 +16,12 @@ namespace webrtc {
 class RoomWorker : public QObject {
     Q_OBJECT
 public:
+    struct GroupMediaInfo {
+        rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> videoTrack;
+        rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> audioTrack;
+        std::string videoProducerId;
+        std::string audioProducerId;
+    };
     explicit RoomWorker(const QString& baseUrl, QObject* parent=nullptr);
 public Q_SLOTS:
     bool initialize();
@@ -33,11 +39,14 @@ public Q_SLOTS:
     void logComplete(int timeoutMs = 8000);
     void attendanceOverride(const QString& studentId, const QString& status, const QString &reason, int timeoutMs = 8000);
     void attendanceOverride(const QString& studentId, const QString& status, int timeoutMs = 8000);
+
     // 미디어 장치 및 발행
     void refreshDevices();
     void startPublishing(int videoIndex, bool isOpencv, int audioIndex);
     void stopPublishing();
 
+    void startPublishing(int videoIndex, int type_, int audioIndex);
+    void stopPublishing(int groupId);
 
     // 원격 consume
     void consumeVideo(QString producerId, QString kind = "video", int timeoutMs = 8000);
@@ -107,6 +116,9 @@ Q_SIGNALS:
     void attendanceChecked(QJsonObject result);
     void errorCode(QJsonObject message);
 
+    void groupPublished(int groupId, QString vpid, void* vtrack, QString aid, void* atrack);
+    void groupStoped(int groupId);
+
     void classEvent(QString id, QString action, QJsonObject data);
     void classTimeEvent(QString id, QString action, QJsonObject data);
     void classesGot(QJsonArray classes);
@@ -117,11 +129,14 @@ private:
     std::unique_ptr<LocalTrackManager> local_{nullptr}; // 선택
     std::shared_ptr<EyesDetector> idect_{nullptr};
     QString roomId_, userId_, baseUrl_;
+
     // For publishing
     std::string videoProducerId_, audioProducerId_;
     int localGroupId_ = -1;
     rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> localVideoTrack_;
     rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> localAudioTrack_;
+    std::map<int, GroupMediaInfo> localGroups;
+
     uint64_t lesson_start_server_ts = 0;
     bool isCreator = false;
 };

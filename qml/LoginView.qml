@@ -68,6 +68,7 @@ Rectangle {
                         enabled: !QmlRoomClient.loggingIn
                         text: ""
                         focus: true
+                        visible: !QmlRoomClient.loggedIn
                         Keys.onReturnPressed: loginButton.clicked()
                         Keys.onEnterPressed: loginButton.clicked()
                     }
@@ -79,6 +80,7 @@ Rectangle {
                         echoMode: TextInput.Password
                         enabled: !QmlRoomClient.loggingIn
                         text: ""
+                        visible: !QmlRoomClient.loggedIn
                         Keys.onReturnPressed: loginButton.clicked()
                         Keys.onEnterPressed: loginButton.clicked()
                     }
@@ -88,6 +90,7 @@ Rectangle {
                         Layout.fillWidth: true
                         text: QmlRoomClient.loggingIn ? "로그인 중..." : "로그인"
                         enabled: !QmlRoomClient.loggingIn && loginUserField.text && loginPasswordField.text
+                        visible: !QmlRoomClient.loggedIn
                         onClicked: {
                             if (QmlRoomClient && QmlRoomClient.login) {
                                 QmlRoomClient.clearError()
@@ -99,11 +102,11 @@ Rectangle {
                     // 로그인 성공 시 자동으로 룸 가입 탭으로 전환 (선택)
                     Connections {
                         target: QmlRoomClient
-                        function onLoggedInChanged() {
-                            if (QmlRoomClient.loggedIn) {
-                                root.mode = 1
-                            }
-                        }
+                        // function onLoggedInChanged() {
+                        //     if (QmlRoomClient.loggedIn) {
+                        //         root.mode = 1
+                        //     }
+                        // }
                     }
                     Button {
                         id: classButton
