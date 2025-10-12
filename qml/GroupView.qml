@@ -217,6 +217,116 @@ Item {
         }
     }
 
+    // === 화면 공유 패널 ===
+    Rectangle {
+        id: sharePanel
+        anchors {
+            left: parent.left
+            right: parent.right
+            bottom: parent.bottom
+        }
+        color: "#252525"
+        height: expanded ? 250 : 50
+        Behavior on height { NumberAnimation { duration: 250; easing.type: Easing.InOutQuad } }
+
+        property bool expanded: false
+        property bool publishing: false
+        property int currentGroupId: -1
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 10
+            spacing: 8
+
+            // --- 헤더 ---
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    id: shareToggleButton
+                    text: sharePanel.expanded ? "▲ 화면 공유 닫기" : "▼ 화면 공유"
+                    Layout.fillWidth: true
+                    onClicked: sharePanel.expanded = !sharePanel.expanded
+                }
+            }
+
+            // --- 설정 섹션 ---
+            ColumnLayout {
+                visible: sharePanel.expanded
+                spacing: 6
+
+                Label { text: "공유 유형" }
+                ComboBox {
+                    id: shareTypeCombo
+                    Layout.fillWidth: true
+                    model: [
+                        { name: "모니터", type: 2 },
+                        { name: "윈도우", type: 1 }
+                    ]
+                    textRole: "name"
+                }
+
+                Label { text: "공유 대상" }
+                ComboBox {
+                    id: targetCombo
+                    Layout.fillWidth: true
+                    model: [
+                        { name: "(선택 안 함)", index: -1 }
+                    ].concat(
+                        shareTypeCombo.currentIndex === 0
+                            ? QmlRoomClient.monitorlist
+                            : QmlRoomClient.windowlist
+                    )
+                    textRole: "name"
+                }
+
+                Label { text: "오디오 장치" }
+                ComboBox {
+                    id: audioCombo
+                    Layout.fillWidth: true
+                    model: [{ name: "(선택 안 함)", index: -1 }].concat(QmlRoomClient.audioDevices)
+                    textRole: "name"
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Button {
+                        id: startShareButton
+                        text: sharePanel.publishing ? "공유 중지" : "공유 시작"
+                        highlighted: sharePanel.publishing
+                        Layout.fillWidth: true
+
+                        onClicked: {
+                            if (!sharePanel.publishing) {
+                                const type = shareTypeCombo.model[shareTypeCombo.currentIndex].type
+                                const videoIndex =
+                                    targetCombo.currentIndex > 0
+                                        ? targetCombo.model[targetCombo.currentIndex].index ?? (targetCombo.currentIndex - 1)
+                                        : -1
+                                const audioIndex =
+                                    audioCombo.currentIndex > 0
+                                        ? audioCombo.model[audioCombo.currentIndex].index ?? (audioCombo.currentIndex - 1)
+                                        : -1
+
+                                console.log("startGroupPublishing", videoIndex, type, audioIndex)
+                                QmlRoomClient.startGroupPublishing(videoIndex, type, audioIndex)
+                                sharePanel.publishing = true
+                            } else {
+                                if (sharePanel.currentGroupId >= 0)
+                                    QmlRoomClient.stopGroupPublishing(sharePanel.currentGroupId)
+                                sharePanel.publishing = false
+                            }
+                        }
+                    }
+
+                    Button {
+                        text: "디바이스 새로고침"
+                        onClicked: QmlRoomClient.refreshDevices()
+                    }
+                }
+            }
+        }
+    }
+
     // === 전용 렌더러 ===
     VideoTrackRenderer {
         id: fullRenderer
