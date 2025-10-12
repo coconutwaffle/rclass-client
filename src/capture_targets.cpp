@@ -16,19 +16,31 @@ static std::shared_mutex g_monitorMutex;
 //   Window 관련 함수
 // ---------------------- //
 const std::vector<WindowInfo>& listWindows() {
-    // 쓰기 잠금 (새로 Enum할 때만)
-    std::unique_lock lock(g_windowMutex);
-    g_windows.clear();
+    std::vector<WindowInfo> tmp;
 
     EnumWindows([](HWND hwnd, LPARAM lParam) -> BOOL {
         if (!IsWindowVisible(hwnd)) return TRUE;
-        wchar_t title[256];
-        if (GetWindowTextW(hwnd, title, 256) > 0)
-            reinterpret_cast<std::vector<WindowInfo>*>(lParam)
-                ->push_back({ hwnd, title });
-        return TRUE;
-    }, reinterpret_cast<LPARAM>(&g_windows));
 
+        DWORD pid;
+        GetWindowThreadProcessId(hwnd, &pid);
+        if (pid == GetCurrentProcessId()) return TRUE;
+        if (IsHungAppWindow(hwnd)) return TRUE; // 응답 없는 창 skip
+
+        int textLen = GetWindowTextLengthW(hwnd);
+        if (textLen <= 0) return TRUE; // 타이틀 없는 창 skip
+
+        wchar_t title[256];
+        GetWindowTextW(hwnd, title, 256);
+
+        reinterpret_cast<std::vector<WindowInfo>*>(lParam)
+            ->push_back({ hwnd, title });
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&tmp));
+    {
+        std::unique_lock lock(g_windowMutex);
+        g_windows.clear();
+        g_windows = std::move(tmp);
+    }
     return g_windows;
 }
 
