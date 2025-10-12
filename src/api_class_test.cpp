@@ -201,11 +201,11 @@ SelectAndCreateVideoTrack(LocalTrackManager &tm, LocalTrackManager::VideoTrackTy
 
     switch(type) {
         case LocalTrackManager::VideoTrackType::kWebRTC:
-            devices = tm.getVideoDevices(LocalTrackManager::VideoDeviceType::WebRTC);
+            devices = tm.ListWebRtcVideoDevices();
             device_type_name = "WebRTC Video Device";
             break;
         case LocalTrackManager::VideoTrackType::kOpenCV:
-            devices = tm.getVideoDevices(LocalTrackManager::VideoDeviceType::OpenCV);
+            devices = tm.ListOpenCvVideoDevices();
             device_type_name = "OpenCV Video Device";
             break;
         case LocalTrackManager::VideoTrackType::kMonitor:

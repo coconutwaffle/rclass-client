@@ -4,11 +4,12 @@
 #include "rtc_base/timestamp_aligner.h"
 
 #include "log.hpp"
+#include "OpenCvCameraList.hpp"
 
 rtc::scoped_refptr<OpenCvTrackSource> OpenCvTrackSource::Create(
     int device_index, int width, int height, int fps,
     std::shared_ptr<EyesDetector> idect) {
-    auto cap = std::make_unique<cv::VideoCapture>(device_index);
+    auto cap = OpenCvCameraList::Open(device_index);
     if (!cap->isOpened()) {
         LOGE("OpenCvTrackSource",
              "Failed to open camera with index: " << device_index);

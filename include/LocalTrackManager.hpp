@@ -37,16 +37,13 @@ public:
         kWindow,
     };
 
-    enum class VideoDeviceType {
-        OpenCV,
-        WebRTC
-    };
 
     LocalTrackManager(std::shared_ptr<EyesDetector> idect);
     ~LocalTrackManager();
 
     // Device lists
-    std::vector<DeviceInfo> getVideoDevices(VideoDeviceType type);
+    std::vector<DeviceInfo> ListOpenCvVideoDevices();
+    std::vector<DeviceInfo> ListWebRtcVideoDevices();
     std::vector<DeviceInfo> getAudioDevices();
     std::vector<DeviceInfo> getMonitors();
     std::vector<DeviceInfo> getWindows();
@@ -59,8 +56,6 @@ private:
     rtc::scoped_refptr<webrtc::VideoTrackSource> CreateVideoSource(VideoTrackType type, int index);
     
     std::vector<std::string> ListAudioDevices();
-    std::vector<std::string> ListVideoDevices();
-    std::vector<std::string> ListOpenCvVideoDevices();
 
     std::unique_ptr<rtc::Thread> network_thread;
     std::unique_ptr<rtc::Thread> worker_thread;

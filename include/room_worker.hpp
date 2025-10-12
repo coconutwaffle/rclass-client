@@ -106,7 +106,8 @@ Q_SIGNALS:
     void chatHist(QJsonArray result);
     void groupsGot(QJsonArray groups);
     void onlineUsersGot(QJsonArray users);
-    void devicesRefreshed(QVariantList videoDevices, QVariantList audioDevices);
+    //type  0: webrtc, 1: opencvcam, 2: window, 3: monitor, 4: audio
+    void devicesRefreshed(QVariantList Devices, int type);
     void publishingStarted();
     void publishingStopped();
     void localVideotrackReady(void* track);

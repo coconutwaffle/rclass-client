@@ -18,13 +18,13 @@ public:
     }
     Q_INVOKABLE QStringList listVideoDevices() {
         QStringList out;
-        for (auto& s : core->ListDevices(LocalTrackManager::TrackType::Video))
+        for (auto& s : core->ListwebrtcVideoDevices())
             out << QString::fromStdString(s);
         return out;
     }
     Q_INVOKABLE QStringList listOpenCvVideoDevices() {
         QStringList out;
-        for (auto& s : core->ListDevices(LocalTrackManager::TrackType::VideoOpenCV))
+        for (auto& s : core->ListOpenCvVideoDevices())
             out << QString::fromStdString(s);
         return out;
     }

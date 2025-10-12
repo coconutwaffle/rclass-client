@@ -27,11 +27,25 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
         Q_EMIT remoteVideoTrackReady(producerId, reinterpret_cast<qint64>(trackPtr));
         Q_EMIT consumed(producerId, reinterpret_cast<qint64>(trackPtr));
     });
-    connect(worker_, &RoomWorker::devicesRefreshed, this, [this](QVariantList videoDevices, QVariantList audioDevices){
-        videoDevices_ = videoDevices;
-        audioDevices_ = audioDevices;
-        Q_EMIT videoDevicesChanged();
-        Q_EMIT audioDevicesChanged();
+    connect(worker_, &RoomWorker::devicesRefreshed, this, [this](QVariantList Devices, int type){
+        //type  0: webrtc, 1: opencvcam, 2: window, 3: monitor, 4: audio
+        if(type == 0)
+        {
+            webCamlist_ = Devices;
+            Q_EMIT webCamlistChanged();
+        } else if(type == 1) {
+            openCvCamlist_ = Devices;
+            Q_EMIT openCvCamlistChanged();
+        } else if(type == 2) {
+            windowlist_ = Devices;
+            Q_EMIT windowlistChanged();
+        } else if(type == 3) {
+            monitorlist_ = Devices;
+            Q_EMIT monitorlistChanged();
+        } else if(type == 4) {
+            audioDevices_ = Devices;
+            Q_EMIT audioDevicesChanged();
+        }
     });
     connect(worker_, &RoomWorker::publishingStarted, this, [this]{ setPublishing(true); });
     connect(worker_, &RoomWorker::publishingStopped, this, [this]{ setPublishing(false); });

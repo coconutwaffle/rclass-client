@@ -18,6 +18,7 @@
 #include "capturer_track_source.hpp"
 #include "opencv_track_source.hpp"
 #include "winrt_track_source.hpp"
+#include "OpenCvCameraList.hpp"
 
 #include <Windows.h>
 
@@ -151,24 +152,6 @@ rtc::scoped_refptr<webrtc::VideoTrackSource> LocalTrackManager::CreateVideoSourc
 }
 
 
-std::vector<DeviceInfo> LocalTrackManager::getVideoDevices(VideoDeviceType type)
-{
-    std::vector<DeviceInfo> devices;
-
-    if (type == VideoDeviceType::OpenCV) {
-        // For now, let's assume one virtual OpenCV device.
-        // The ListOpenCvVideoDevices implementation was probing, which is slow.
-        devices.push_back({"OpenCV Virtual Camera", 0, true});
-    }
-
-    if (type == VideoDeviceType::WebRTC) {
-        auto webrtc_devices = ListVideoDevices();
-        for (size_t i = 0; i < webrtc_devices.size(); ++i) {
-            devices.push_back({webrtc_devices[i], static_cast<int>(i), false});
-        }
-    }
-    return devices;
-}
 
 std::vector<DeviceInfo> LocalTrackManager::getAudioDevices()
 {
@@ -227,9 +210,9 @@ std::vector<std::string> LocalTrackManager::ListAudioDevices()
 }
 
 // -------------------- 비디오 --------------------
-std::vector<std::string> LocalTrackManager::ListVideoDevices()
+std::vector<DeviceInfo> LocalTrackManager::ListWebRtcVideoDevices()
 {
-  std::vector<std::string> devices;
+  std::vector<DeviceInfo> devices;
 
   std::unique_ptr<webrtc::VideoCaptureModule::DeviceInfo> device_info(
       webrtc::VideoCaptureFactory::CreateDeviceInfo());
@@ -244,27 +227,24 @@ std::vector<std::string> LocalTrackManager::ListVideoDevices()
     char unique_name[webrtc::kAdmMaxGuidSize];
     if (device_info->GetDeviceName(i, name, sizeof(name), unique_name, sizeof(unique_name)) == 0)
     {
-      devices.push_back(std::string(name) + " (" + unique_name + ")");
+      std::string label = std::string(name) + " (" + std::string(unique_name) + ")";
+      devices.push_back({ label, i, false });
     }
   }
 
   return devices;
 }
 
-std::vector<std::string> LocalTrackManager::ListOpenCvVideoDevices()
-{
-    std::vector<std::string> devices;
-    for (int i = 0; i < 10; ++i) {
-        cv::VideoCapture cap(i);
-        if (cap.isOpened()) {
-            devices.push_back("OpenCV Camera #" + std::to_string(i));
-            cap.release();
-        } else {
-            break;
-        }
-    }
+std::vector<DeviceInfo> LocalTrackManager::ListOpenCvVideoDevices() {
+    std::vector<DeviceInfo> devices;
+    auto cams = OpenCvCameraList::Enumerate();
+
+    for (auto& cam : cams)
+        devices.push_back({ cam.name, cam.index, true });
+
     return devices;
 }
+
 
 LocalTrackManager::~LocalTrackManager()
 {

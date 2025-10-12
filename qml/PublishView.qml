@@ -63,7 +63,7 @@ ColumnLayout {
     ComboBox {
         id: videoDeviceCombo
         Layout.fillWidth: true
-        model: QmlRoomClient.videoDevices
+        model: QmlRoomClient.openCvCamlist
         textRole: "name"
         
         delegate: ItemDelegate {
@@ -93,7 +93,7 @@ ColumnLayout {
             if (QmlRoomClient.publishing) {
                 QmlRoomClient.stopPublishing()
             } else {
-                var videoDevice = videoDeviceCombo.currentIndex >= 0 ? QmlRoomClient.videoDevices[videoDeviceCombo.currentIndex] : { "index": -1, "isOpencv": false };
+                var videoDevice = videoDeviceCombo.currentIndex >= 0 ? QmlRoomClient.openCvCamlist[videoDeviceCombo.currentIndex] : { "index": -1, "isOpencv": false };
                 var audioDevice = audioDeviceCombo.currentIndex >= 0 ? QmlRoomClient.audioDevices[audioDeviceCombo.currentIndex] : { "index": -1 };
                 QmlRoomClient.startPublishing(videoDevice, audioDevice);
             }

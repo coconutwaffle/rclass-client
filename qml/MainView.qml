@@ -20,7 +20,8 @@ Rectangle {
             SplitView.fillWidth: true
             SplitView.fillHeight: true
             Item {
-                anchors.fill: parent
+                Layout.fillWidth: true
+                Layout.fillHeight: true
                 GroupListModel { id: groupModel }
 
                 GroupView {
@@ -31,7 +32,8 @@ Rectangle {
             }
             AttendanceView {
                     id: attendanceView
-                    anchors.fill: parent
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
                     attendanceResult: QmlRoomClient.attendanceResult
             }
             Connections {

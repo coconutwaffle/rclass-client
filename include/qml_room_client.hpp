@@ -42,8 +42,11 @@ class QmlRoomClient : public QObject {
     Q_PROPERTY(QString roomId   READ roomId      NOTIFY roomIdChanged)
     Q_PROPERTY(QString userId   READ userId      NOTIFY userIdChanged)
     Q_PROPERTY(bool isCreator   READ isCreator   NOTIFY isCreatorChanged)
-    Q_PROPERTY(QVariantList videoDevices READ videoDevices NOTIFY videoDevicesChanged)
+    Q_PROPERTY(QVariantList openCvCamlist READ openCvCamlist NOTIFY openCvCamlistChanged)
     Q_PROPERTY(QVariantList audioDevices READ audioDevices NOTIFY audioDevicesChanged)
+    Q_PROPERTY(QVariantList webCamlist READ webCamlist NOTIFY webCamlistChanged)
+    Q_PROPERTY(QVariantList monitorlist READ monitorlist NOTIFY monitorlistChanged)
+    Q_PROPERTY(QVariantList windowlist READ windowlist NOTIFY windowlistChanged)
     Q_PROPERTY(bool publishing  READ publishing  NOTIFY publishingChanged)
 
     Q_PROPERTY(QJsonObject attendanceResult READ attendanceResult NOTIFY attendanceResultChanged)
@@ -109,8 +112,12 @@ public:
     bool isCreator() const { return isCreator_; }
     QString roomId() const { return roomId_; }
     QString userId() const { return userId_; }
-    QVariantList videoDevices() const { return videoDevices_; }
+    QVariantList openCvCamlist() const { return openCvCamlist_; }
     QVariantList audioDevices() const { return audioDevices_; }
+    QVariantList webCamlist() const { return webCamlist_; }
+    QVariantList monitorlist() const { return monitorlist_; }
+    QVariantList windowlist() const { return windowlist_; }
+
     bool publishing() const { return publishing_; }
     bool joining() const { return joining_; }
     QString lastError() const { return lastError_; }
@@ -142,8 +149,13 @@ Q_SIGNALS:
     void groupCreated(const QVariantMap &groupData);
     void groupEdited(const QVariantMap &groupData);
     void groupDeleted(int groupId);
-    void videoDevicesChanged();
+
+    void openCvCamlistChanged();
     void audioDevicesChanged();
+    void webCamlistChanged();
+    void monitorlistChanged();
+    void windowlistChanged();
+
     void publishingChanged();
 
     void transportStateChanged(QString kind, QString state);
@@ -216,7 +228,7 @@ private:
     bool joined_{false};
     bool joining_{false};
     QString roomId_, userId_;
-    QVariantList videoDevices_, audioDevices_;
+    QVariantList openCvCamlist_, audioDevices_, webCamlist_, monitorlist_, windowlist_;
     bool publishing_{false};
     bool isCreator_{false};
     QString lastError_{};

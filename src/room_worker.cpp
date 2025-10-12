@@ -466,16 +466,18 @@ void RoomWorker::getGroups(int timeoutMs)
 
 void RoomWorker::refreshDevices()
 {
-    QVariantList videoDevices, audioDevices;
-    auto video_list = local_->getVideoDevices(LocalTrackManager::VideoDeviceType::OpenCV);
+    QVariantList videoDevices;
+    auto video_list = local_->ListOpenCvVideoDevices();
     for(const auto& dev : video_list) {
         QVariantMap d;
         d["name"] = QString::fromStdString(dev.name);
         d["index"] = dev.index;
-        d["isOpencv"] = dev.isOpencv;
+        d["isOpencv"] = true;
         videoDevices.append(d);
+        Q_EMIT devicesRefreshed(videoDevices, 1);
     }
 
+    QVariantList audioDevices;
     auto audio_list = local_->getAudioDevices();
     for(const auto& dev : audio_list) {
         QVariantMap d;
@@ -483,8 +485,41 @@ void RoomWorker::refreshDevices()
         d["index"] = dev.index;
         d["isOpencv"] = false; // Not applicable
         audioDevices.append(d);
+        Q_EMIT devicesRefreshed(audioDevices, 4);
     }
-    Q_EMIT devicesRefreshed(videoDevices, audioDevices);
+
+    QVariantList monitors;
+    auto monitor_list = local_->getMonitors();
+    for(const auto& dev : monitor_list) {
+        QVariantMap d;
+        d["name"] = QString::fromStdString(dev.name);
+        d["index"] = dev.index;
+        d["isOpencv"] = false; // Not applicable
+        monitors.append(d);
+        Q_EMIT devicesRefreshed(monitors, 3);
+    }
+
+    QVariantList windows;
+    auto window_list = local_->getWindows();
+    for(const auto& dev : window_list) {
+        QVariantMap d;
+        d["name"] = QString::fromStdString(dev.name);
+        d["index"] = dev.index;
+        d["isOpencv"] = false; // Not applicable
+        windows.append(d);
+        Q_EMIT devicesRefreshed(windows, 2);
+    }
+
+    QVariantList webrtcs;
+    auto webrtc_list = local_->getWindows();
+    for(const auto& dev : webrtc_list) {
+        QVariantMap d;
+        d["name"] = QString::fromStdString(dev.name);
+        d["index"] = dev.index;
+        d["isOpencv"] = false; // Not applicable
+        webrtcs.append(d);
+        Q_EMIT devicesRefreshed(webrtcs, 0);
+    }
 }
 
 void RoomWorker::startPublishing(int videoIndex, bool isOpencv, int audioIndex)
