@@ -511,7 +511,7 @@ void RoomWorker::refreshDevices()
     }
 
     QVariantList webrtcs;
-    auto webrtc_list = local_->getWindows();
+    auto webrtc_list = local_->ListWebRtcVideoDevices();
     for(const auto& dev : webrtc_list) {
         QVariantMap d;
         d["name"] = QString::fromStdString(dev.name);

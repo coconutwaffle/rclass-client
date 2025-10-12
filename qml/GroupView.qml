@@ -40,7 +40,11 @@ Item {
     // === 상단 Grid ===
     Rectangle {
         id: gridContainer
-        anchors { top: parent.top; left: parent.left; right: parent.right }
+        anchors { 
+            top: parent.top 
+            left: parent.left 
+            right: parent.right
+        }
         height: hasFullView ? parent.height * 0.25 : parent.height
         color: "#202020"
 
@@ -152,7 +156,7 @@ Item {
             top: gridContainer.bottom
             left: parent.left
             right: parent.right
-            bottom: parent.bottom
+            bottom: sharePanel.top
         }
         visible: hasFullView
         color: "black"

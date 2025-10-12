@@ -45,6 +45,7 @@ public Q_SLOTS:
     void startPublishing(int videoIndex, bool isOpencv, int audioIndex);
     void stopPublishing();
 
+    //type: 0: cam(webrtc), 1: (window), 2: (monitor)
     void startPublishing(int videoIndex, int type_, int audioIndex);
     void stopPublishing(int groupId);
 

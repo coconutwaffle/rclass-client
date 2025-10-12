@@ -73,7 +73,7 @@ public:
     Q_INVOKABLE void startPublishing(const QVariantMap& videoDevice, const QVariantMap& audioDevice);
     Q_INVOKABLE void stopPublishing();
 
-    //type: 0: cam(webrtc), 1(window), 2(monitor)
+    //type: 0: cam(webrtc), 1: (window), 2: (monitor)
     Q_INVOKABLE void startGroupPublishing(const int videoIndex, const int type, int audioIndex);
     Q_INVOKABLE void stopGroupPublishing(const int groupId);
     // Consuming
@@ -228,7 +228,7 @@ private:
     bool joined_{false};
     bool joining_{false};
     QString roomId_, userId_;
-    QVariantList openCvCamlist_, audioDevices_, webCamlist_, monitorlist_, windowlist_;
+    QVariantList openCvCamlist_{}, audioDevices_{}, webCamlist_{}, monitorlist_{}, windowlist_{};
     bool publishing_{false};
     bool isCreator_{false};
     QString lastError_{};
