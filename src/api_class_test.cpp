@@ -256,6 +256,139 @@ SelectAndCreateVideoTrack(LocalTrackManager &tm, LocalTrackManager::VideoTrackTy
 
     return selected_track;
 }
+void RunClassRoomAttendanceTest(RoomClient& client)
+{
+    try {
+        LOGI("TEST", "Starting interactive class-room-attendance test...");
+
+        // 1️⃣ 클래스 목록 조회
+        std::vector<RoomClient::ClassData> classes;
+        try {
+            classes = client.listClasses(false);
+            LOGI("CLASS", "Found " + std::to_string(classes.size()) + " classes");
+
+            for (size_t i = 0; i < classes.size(); ++i) {
+                const auto& c = classes[i];
+                std::string line =
+                    "[" + std::to_string(i) + "] " +
+                    c.class_name +
+                    " (id=" + c.classId +
+                    ", alive=" + (c.alive ? "true" : "false") + ")";
+                LOGI("CLASS", line);
+            }
+        } catch (const std::exception& e) {
+            LOGE("CLASS LIST", e.what());
+            return;
+        }
+
+        if (classes.empty()) {
+            LOGI("TEST", "No classes found.");
+            return;
+        }
+
+        // 🔸 사용자에게 클래스 선택 요청
+        int classIndex = -1;
+        std::cout << "\nSelect class index (-1 to cancel): ";
+        std::cin >> classIndex;
+        if (classIndex < 0 || classIndex >= (int)classes.size()) {
+            LOGI("TEST", "Canceled.");
+            return;
+        }
+
+        const auto& selectedClass = classes[classIndex];
+        LOGI("TEST", "Selected class: " + selectedClass.class_name);
+
+        // 2️⃣ 세션 목록 조회
+        RoomClient::RoomListResponse roomList;
+        try {
+            roomList = client.listRoomsByClass(selectedClass.classId, 10, 0);
+            LOGI("ROOM", "Found " + std::to_string(roomList.data.size()) +
+                          " rooms (page " + std::to_string(roomList.offset / roomList.limit + 1) + ")");
+
+            for (size_t i = 0; i < roomList.data.size(); ++i) {
+                const auto& r = roomList.data[i];
+                std::string line =
+                    "[" + std::to_string(i) + "] " +
+                    "room_id=" + r.room_id +
+                    ", status=" + r.status +
+                    ", lesson_start=" + std::to_string(r.lesson_start) +
+                    ", lesson_end=" + std::to_string(r.lesson_end);
+                LOGI("ROOM", line);
+            }
+
+            std::cout << "Cursor: offset=" << roomList.offset
+                      << ", total=" << roomList.total << std::endl;
+
+        } catch (const std::exception& e) {
+            LOGE("ROOM LIST", e.what());
+            return;
+        }
+
+        if (roomList.data.empty()) {
+            LOGI("TEST", "No rooms found for class.");
+            return;
+        }
+
+        // 🔸 사용자에게 세션 선택 요청
+        int roomIndex = -1;
+        std::cout << "\nSelect room index (-1 to cancel): ";
+        std::cin >> roomIndex;
+        if (roomIndex < 0 || roomIndex >= (int)roomList.data.size()) {
+            LOGI("TEST", "Canceled.");
+            return;
+        }
+
+        const auto& selectedRoom = roomList.data[roomIndex];
+        LOGI("TEST", "Selected room_id: " + selectedRoom.room_id);
+
+        // 3️⃣ 출결 결과 조회
+        try {
+            RoomClient::LessonAttendance attendance = client.getAttendanceResults(selectedRoom.room_id);
+            const auto& results = attendance.results;
+
+            LOGI("ATTENDANCE", "Found " + std::to_string(results.size()) + " student records");
+
+            if (results.empty()) {
+                std::cout << "No attendance records.\n";
+                return;
+            }
+
+            std::cout << "\n=== Attendance Results ===\n";
+            std::cout << "Lesson start: " << attendance.lesson_start
+                    << ", end: " << attendance.lesson_end << "\n";
+
+            for (const auto& [name, record] : results) {
+                std::cout << "------------------------------------\n";
+                std::cout << "Student: " << name << "\n";
+                std::cout << "Status : " << record.status << "\n";
+                std::cout << "Reason : " << record.reason << "\n";
+                std::cout << "Guest  : " << (record.guest ? "Yes" : "No") << "\n";
+                std::cout << "Detail : " << nlohmann::json(record.detail).dump(2) << "\n";
+
+                // per_block 내용도 보고 싶으면
+                std::cout << "Per-block summary: " << record.per_block.size() << " blocks\n";
+                for (size_t i = 0; i < record.per_block.size(); ++i) {
+                    const auto& b = record.per_block[i];
+                    std::cout << "  [" << i << "] "
+                            << b.start_ms << "–" << b.end_ms
+                            << " | " << b.label
+                            << " | open_ratio=" << b.open_ratio() << "\n";
+                }
+            }
+
+        } catch (const std::exception& e) {
+            LOGE("ATTENDANCE", std::string("Error: ") + e.what());
+            return;
+        }
+
+
+        LOGI("TEST", "✅ Interactive attendance test completed.");
+
+    } catch (const std::exception& e) {
+        LOGE("TEST", e.what());
+    }
+}
+
 
 extern "C" __declspec(dllexport) int run_dwm_capture();
 
@@ -288,8 +421,8 @@ int main(int argc, char* argv[])
 
     // 인자: <serverUrl> <roomId> <userId>
     std::string serverUrl = (argc > 1) ? argv[1] : "https://test.coconutwaffle.org:7000";
-    std::string roomId = (argc > 2) ? argv[2] : "default-room";
-    std::string userId = (argc > 3) ? argv[3] : "user-computer";
+    std::string roomId = (argc > 2) ? argv[2] : "asdf";
+    std::string userId = (argc > 3) ? argv[3] : "test";
 
     LOGI("APP", "Starting client");
     LOGI("APP", "  serverUrl = " + serverUrl);
@@ -329,11 +462,17 @@ int main(int argc, char* argv[])
         cbs.onClose = onClose;
         cbs.onChatRecved = onChatRecv;
         cbs.onTransportState = onTransportState;
-cbs.onGroupCreate = onGroupCreate;
+        cbs.onGroupCreate = onGroupCreate;
         cbs.onGroupEdit = onGroupEdit;
         cbs.onGroupDelete = onGroupDelete;
         RoomClient client(serverUrl, 5000, cbs);
         // --- 룸 조인 ---
+        try{
+            client.login(userId, userId);
+            RunClassRoomAttendanceTest(client);
+        } catch(const std::exception &loginerror) {
+            LOGE("login", loginerror.what());
+        }
         LOGI("JOIN", "Joining room...");
         bool isCreator = false;
         client.join(roomId, userId, isCreator);

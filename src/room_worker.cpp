@@ -282,6 +282,13 @@ void RoomWorker::consumeVideo(QString producerId, QString kind, int timeoutMs)
     LOGI("room_worker", "consumeVideo(" <<producerId.toStdString()<<", "<<kind.toStdString()<< ") called");
     try
     {
+        for (const auto& [groupId, info] : localGroups) {
+            if(producerId == info.videoProducerId)
+            {
+                Q_EMIT remoteVideoTrackReady(producerId, static_cast<void*>(info.videoTrack.get()));
+                return;
+            }
+        }
         auto consumer = core_->consume(producerId.toStdString(), kind.toStdString(), timeoutMs);
         if (consumer) {
             auto track = consumer->GetTrack();
@@ -970,6 +977,56 @@ void RoomWorker::listClassTime(const QString& classId, int timeoutMs)
         QJsonObject err;
         err["from"] = "RoomWorker";
         err["func"] = "listClassTime";
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+}
+
+void RoomWorker::listRoomsByClass(const QString& classId,
+                             int limit,
+                             int offset,
+                             int timeoutMs)
+{
+    try
+    {
+        LOGI("listRoomsByClass",
+             "classId=" << classId.toStdString()
+             << ", limit=" << limit
+             << ", offset=" << offset
+             << ", timeoutMs=" << timeoutMs);
+        auto rs = core_->listRoomsByClass(classId.toStdString(), limit, offset, timeoutMs);
+        json j = rs;
+        LOGI("listRoomsByClass", "Result JSON:\n" << j.dump(2));
+        QJsonDocument doc = QJsonDocument::fromJson(
+            QByteArray::fromStdString(j.dump())
+        );
+        Q_EMIT listRoomsGot(doc.object());
+    }
+    catch (const std::exception& e)
+    {
+        QJsonObject err;
+        err["from"] = "RoomWorker";
+        err["func"] = "getAttendanceResults";
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+}
+void RoomWorker::getAttendanceResults(const QString& roomUUID, int timeoutMs)
+{
+    try
+    {
+        auto rs = core_->getAttendanceResults(roomUUID.toStdString(), timeoutMs);
+        json j = rs;
+        QJsonDocument doc = QJsonDocument::fromJson(
+            QByteArray::fromStdString(j.dump())
+        );
+        Q_EMIT attendanceResultsGot(doc.object());
+    }
+    catch (const std::exception& e)
+    {
+        QJsonObject err;
+        err["from"] = "RoomWorker";
+        err["func"] = "getAttendanceResults";
         err["what"] = QString::fromUtf8(e.what());
         Q_EMIT errorCode(err);
     }

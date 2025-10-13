@@ -5,6 +5,7 @@ import QtQuick.Layouts
 // Represents the attendance visualization for a single student
 Item {
     id: root
+    property bool editable: false
     Layout.fillWidth: true // Take up the width assigned by the ColumnLayout
     height: frame.height   // Set height explicitly from the content Frame
 

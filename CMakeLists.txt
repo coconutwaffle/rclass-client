@@ -209,7 +209,7 @@ add_dependencies(py_mediapipe detect_eyse)
 find_package(Qt6 REQUIRED COMPONENTS 
   Core Gui Qml Quick
   QuickControls2 Concurrent 
-  Multimedia
+  Multimedia Sql
 )
 qt_standard_project_setup()
 

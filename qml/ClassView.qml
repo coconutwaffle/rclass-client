@@ -12,6 +12,9 @@ Item {
         QmlRoomClient.clearError()
         QmlRoomClient.listClasses()
     }
+    AttendancePopup {
+        id: attendancePopup
+    }
     RowLayout {
         anchors.fill: parent
         anchors.margins: 10
@@ -69,6 +72,15 @@ Item {
                                 QmlRoomClient.clearError()
                                 console.log("Deleting class:", class_id)
                                 QmlRoomClient.deleteClass(class_id)
+                            }
+                        }
+                        Button {
+                            text: "결과 보기"
+                            onClicked: {
+                                attendancePopup.classId = class_id
+                                attendancePopup.className = class_name
+                                attendancePopup.editable = true
+                                attendancePopup.open()
                             }
                         }
                     }

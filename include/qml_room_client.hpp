@@ -106,6 +106,12 @@ public:
     Q_INVOKABLE void editClassTime(QString lessonTimeId, const QJsonObject& updates, int timeoutMs = 8000);
     Q_INVOKABLE void deleteClassTime(QString lessonTimeId, int timeoutMs = 8000);
     Q_INVOKABLE void listClassTime(const QString& classId, int timeoutMs = 8000);
+
+    Q_INVOKABLE void listRoomsByClass(const QString& classId,
+                             int limit,
+                             int offset,
+                             int timeoutMs = 8000);
+    Q_INVOKABLE void getAttendanceResults(const QString& roomUUID, int timeoutMs = 8000);
   
     // Getters
     bool joined() const { return joined_; }
@@ -171,6 +177,9 @@ Q_SIGNALS:
     void onlineUsersGot(QJsonArray users);
 
     void errorCode(QJsonObject message);
+
+    void listRoomsGot(QJsonObject result);
+    void attendanceResultsGot(QJsonObject result);
 
 private:
     // Setters (NOTIFY emit 포함)

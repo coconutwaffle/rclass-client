@@ -12,5 +12,6 @@
         <file>StudentAttendanceCard.qml</file>
         <file>GroupView.qml</file>
         <file>ClassView.qml</file>
+        <file>AttendancePopup.qml</file>
     </qresource>
 </RCC>

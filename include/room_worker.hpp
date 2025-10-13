@@ -83,6 +83,11 @@ public Q_SLOTS:
     void deleteClassTime(QString lessonTimeId, int timeoutMs = 8000);
     void listClassTime(const QString& classId, int timeoutMs = 8000);
 
+    void listRoomsByClass(const QString& classId,
+                             int limit,
+                             int offset,
+                             int timeoutMs = 8000);
+    void getAttendanceResults(const QString& roomUUID, int timeoutMs = 8000);
 
 Q_SIGNALS:
     void loggedIn(QString id);
@@ -126,6 +131,8 @@ Q_SIGNALS:
     void classesGot(QJsonArray classes);
     void classTimesGot(QJsonArray times);
 
+    void listRoomsGot(QJsonObject result);
+    void attendanceResultsGot(QJsonObject result);
 private:
     std::unique_ptr<RoomClient> core_{nullptr};
     std::unique_ptr<LocalTrackManager> local_{nullptr}; // 선택

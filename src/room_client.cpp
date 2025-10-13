@@ -679,3 +679,37 @@ std::vector<RoomClient::LessonTime> RoomClient::listClassTime(const std::string&
     return res.get<std::vector<LessonTime>>();
 }
 
+RoomClient::RoomListResponse
+RoomClient::listRoomsByClass(const std::string& classId,
+                             int limit,
+                             int offset,
+                             int timeoutMs)
+{
+    json payload = {
+        {"class_id", classId},
+        {"limit", limit},
+        {"offset", offset}
+    };
+
+    auto res = requester->request("list_rooms_by_class", payload, timeoutMs).get();
+    auto jsonRes = res.get<json>();
+    
+    // result 파싱은 request 내부에서 처리되므로 바로 변환
+    return jsonRes.get<RoomListResponse>();
+}
+
+RoomClient::LessonAttendance
+RoomClient::getAttendanceResults(const std::string& roomId, int timeoutMs)
+{
+    json payload = { {"room_id", roomId} };
+    auto res = requester->request("get_attendance_results", payload, timeoutMs).get();
+
+    // 예외 처리: 서버가 올바른 LessonAttendance 구조가 아닌 경우
+    if (!res.is_object() || !res.contains("results")) {
+        throw std::runtime_error("Invalid attendance result format");
+    }
+
+    // 🧩 바로 구조체 변환 — 매크로가 자동 변환 수행
+    return res.get<RoomClient::LessonAttendance>();
+}
+

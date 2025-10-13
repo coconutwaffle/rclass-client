@@ -116,6 +116,25 @@ public:
         nlohmann::json data; // 서버에서 보낸 부가 데이터
     };
 
+    // ===== RoomInfo =====
+    struct RoomInfo {
+        std::string room_id;
+        std::string class_name;
+        std::string creator_name;
+        std::string status;   // waiting / ongoing / finished
+        int64_t session_no;
+        int64_t lesson_start;
+        int64_t lesson_end;
+    };
+    struct RoomListResponse {
+        std::vector<RoomInfo> data;
+        int total = 0;
+        int limit = 0;
+        int offset = 0;
+        int start = 0;
+        int end = 0;
+    };
+
     // --- 콜백 타입 정의 ---
     using ChatReceivedCallback  = std::function<void(const ChatMessage&)>;
     using TransportCallback     = std::function<void(const TransportKind&, const std::string&)>;
@@ -204,6 +223,17 @@ public:
     void deleteClass(const std::string& classId, bool hard = false, int timeoutMs = 8000);
     ClassInfoData classInfo(const std::string& roomName, int timeoutMs = 8000);
     std::vector<ClassData> listClasses(bool includeDead = false, int timeoutMs = 8000);
+
+    // --- Room 관련 ---  (Class 관련 아래에 추가)
+    RoomListResponse listRoomsByClass(const std::string& classId,
+                                        int limit = 20,
+                                        int offset = 0,
+                                        int timeoutMs = 8000);
+
+    // --- Attendance 관련 ---
+    LessonAttendance getAttendanceResults(const std::string& roomId,
+                                                    int timeoutMs = 8000);
+
     // --- LessonTime 관련 ---
     LessonTime addClassTime(const std::string& classId,
                             const std::string& startWeekday,
@@ -248,6 +278,78 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::LessonAttendance,
 )
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::ClassInfoData, creator, lesson_start, lesson_end, tooEarly, early_open_time)
+
+inline void to_json(nlohmann::json& j, const RoomClient::RoomInfo& r)
+{
+    j = nlohmann::json::object();
+    j["room_id"]      = r.room_id;
+    j["class_name"]   = r.class_name;
+    j["creator_name"] = r.creator_name;
+    j["status"]       = r.status;
+    j["session_no"]   = r.session_no;
+    j["lesson_start"] = r.lesson_start;
+    j["lesson_end"]   = r.lesson_end;
+}
+
+inline void from_json(const nlohmann::json& j, RoomClient::RoomInfo& r)
+{
+    r.room_id      = j.at("room_id").get<std::string>();
+    r.class_name   = j.at("class_name").get<std::string>();
+    r.creator_name = j.at("creator_name").get<std::string>();
+    r.status       = j.at("status").get<std::string>();
+
+    auto parseInt64 = [](const nlohmann::json& v) -> int64_t {
+        if (v.is_string()) {
+            try {
+                return std::stoll(v.get<std::string>());
+            } catch (...) {
+                return 0;
+            }
+        } else if (v.is_number_integer()) {
+            return v.get<int64_t>();
+        } else if (v.is_number_unsigned()) {
+            return static_cast<int64_t>(v.get<uint64_t>());
+        }
+        return 0;
+    };
+
+    if (j.contains("lesson_start")) r.lesson_start = parseInt64(j["lesson_start"]);
+    if (j.contains("lesson_end"))   r.lesson_end   = parseInt64(j["lesson_end"]);
+    if (j.contains("session_no"))   r.session_no   = parseInt64(j["session_no"]);
+}
+
+inline void to_json(nlohmann::json& j, const RoomClient::RoomListResponse& r)
+{
+    j = nlohmann::json::object();
+    j["data"]   = r.data;
+    j["total"]  = r.total;
+    j["limit"]  = r.limit;
+    j["offset"] = r.offset;
+    j["start"]  = r.start;
+    j["end"]    = r.end;
+}
+
+
+inline void from_json(const nlohmann::json& j, RoomClient::RoomListResponse& r)
+{
+    if (j.contains("data") && j["data"].is_array()) {
+        r.data = j["data"].get<std::vector<RoomClient::RoomInfo>>();
+    }
+
+    auto parseInt = [](const nlohmann::json& v) -> int {
+        if (v.is_string()) return std::stoi(v.get<std::string>());
+        if (v.is_number_integer()) return v.get<int>();
+        if (v.is_number_unsigned()) return static_cast<int>(v.get<uint64_t>());
+        return 0;
+    };
+
+    if (j.contains("total"))  r.total  = parseInt(j["total"]);
+    if (j.contains("limit"))  r.limit  = parseInt(j["limit"]);
+    if (j.contains("offset")) r.offset = parseInt(j["offset"]);
+    if (j.contains("start"))  r.start  = parseInt(j["start"]);
+    if (j.contains("end"))    r.end    = parseInt(j["end"]);
+}
+
 
 inline void from_json(const nlohmann::json& j, RoomClient::LessonTime& lt) {
     j.at("lesson_time_id").get_to(lt.lesson_time_id);
