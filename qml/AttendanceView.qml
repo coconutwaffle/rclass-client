@@ -1,3 +1,4 @@
+//AttendanceView.qml
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -12,6 +13,7 @@ ScrollView {
             ? Object.keys(attendanceResult.results)
             : []
     )
+    signal editRequested(string studentId, string status, string reason, bool guest)
 
     function formatTime(ts) {
         if (!ts || ts === 0) return "N/A"
@@ -52,6 +54,11 @@ ScrollView {
                 attendanceResult: root.attendanceResult
                 editable: root.editable
                 Layout.fillWidth: true
+                
+                onEditRequested: function(studentId, status, reason, guest) {
+                    console.log("AttendanceView: editRequested → " + studentId)
+                    root.editRequested(studentId, status, reason, guest)
+                }
             }
         }
 

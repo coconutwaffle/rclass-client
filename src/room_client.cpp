@@ -698,8 +698,7 @@ RoomClient::listRoomsByClass(const std::string& classId,
     return jsonRes.get<RoomListResponse>();
 }
 
-RoomClient::LessonAttendance
-RoomClient::getAttendanceResults(const std::string& roomId, int timeoutMs)
+json RoomClient::getAttendanceResults(const std::string& roomId, int timeoutMs)
 {
     json payload = { {"room_id", roomId} };
     auto res = requester->request("get_attendance_results", payload, timeoutMs).get();
@@ -709,8 +708,9 @@ RoomClient::getAttendanceResults(const std::string& roomId, int timeoutMs)
         throw std::runtime_error("Invalid attendance result format");
     }
 
+    LOGI("getAttendanceResults", res.dump(2));
     // 🧩 바로 구조체 변환 — 매크로가 자동 변환 수행
-    return res.get<RoomClient::LessonAttendance>();
+    return res;
 }
 
 
@@ -747,4 +747,24 @@ RoomClient::RoomClient::getMyAttendance(
          "Received " << parsed.records.size() << " records (total=" << parsed.total_count << ")");
 
     return parsed;
+}
+RoomClient::AttendanceUpdateResult
+RoomClient::updateAttendanceResult(const std::string& roomId,
+                                   const std::string& attendeeId,
+                                   const std::string& status,
+                                   const std::string& reason,
+                                   bool guest,
+                                   int timeoutMs)
+{
+    nlohmann::json payload = {
+        {"room_id", roomId},
+        {"attendee_id", attendeeId},
+        {"status", status},
+        {"reason", reason},
+        {"guest", guest}
+    };
+    auto res = requester->request("update_attendance_result", payload, timeoutMs).get();
+    auto jsonRes = res.get<json>();
+    LOGI("RoomClient::updateAttendanceResult", jsonRes.dump(2));
+    return jsonRes.get<RoomClient::AttendanceUpdateResult>();
 }

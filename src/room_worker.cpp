@@ -1064,3 +1064,40 @@ void RoomWorker::getMyAttendance(int limit, qint64 start, qint64 end, int timeou
         Q_EMIT errorCode(err);
     }
 }
+
+void RoomWorker::updateAttendanceResult(const QString& roomId,
+                                        const QString& attendeeId,
+                                        const QString& status,
+                                        const QString& reason,
+                                        bool guest,
+                                        int timeoutMs)
+{
+    try {
+        LOGI("updateAttendanceResult",
+             "room=" << roomId.toStdString()
+             << ", attendee=" << attendeeId.toStdString()
+             << ", status=" << status.toStdString()
+             << ", reason=" << reason.toStdString()
+             << ", guest=" << guest);
+
+        auto rs = core_->updateAttendanceResult(roomId.toStdString(),
+                                                attendeeId.toStdString(),
+                                                status.toStdString(),
+                                                reason.toStdString(),
+                                                guest,
+                                                timeoutMs);
+
+        nlohmann::json j = rs;
+        QJsonDocument doc = QJsonDocument::fromJson(
+            QByteArray::fromStdString(j.dump()));
+        Q_EMIT attendanceUpdated(doc.object());
+    }
+    catch (const std::exception& e) {
+        LOGE("RoomWorker::updateAttendanceResult", e.what());
+        QJsonObject err;
+        err["from"] = "RoomWorker";
+        err["func"] = "updateAttendanceResult";
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+}

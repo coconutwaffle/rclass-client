@@ -140,6 +140,14 @@ public:
         RoomInfo room_info;
         AttendanceResult result;
     };
+    struct AttendanceUpdateResult {
+        std::string room_id;
+        std::string attendee_id;
+        std::string status;
+        std::string reason;
+        bool guest = false;
+        std::string updated_at;
+    };
 
     // === 전체 조회 결과 ===
     struct MyAttendanceResponse {
@@ -244,7 +252,7 @@ public:
                                         int timeoutMs = 8000);
 
     // --- Attendance 관련 ---
-    LessonAttendance getAttendanceResults(const std::string& roomId,
+    json getAttendanceResults(const std::string& roomId,
                                                     int timeoutMs = 8000);
     MyAttendanceResponse getMyAttendance(
         int limit = 20,
@@ -252,6 +260,13 @@ public:
         std::optional<uint64_t> end = std::nullopt,
         int timeoutMs = 8000
     );
+    AttendanceUpdateResult updateAttendanceResult(
+        const std::string& roomId,
+        const std::string& attendeeId,
+        const std::string& status,
+        const std::string& reason = "",
+        bool guest = false,
+        int timeoutMs = 8000);
     // --- LessonTime 관련 ---
     LessonTime addClassTime(const std::string& classId,
                             const std::string& startWeekday,
@@ -516,4 +531,29 @@ inline void from_json(const nlohmann::json& j, RoomClient::LessonTimeUpdate& v) 
     v.endTime           = j.contains("endTime")           && !j.at("endTime").is_null()           ? std::optional<std::string>(j.at("endTime").get<std::string>())      : std::nullopt;
     v.timezone          = j.contains("timezone")          && !j.at("timezone").is_null()          ? std::optional<std::string>(j.at("timezone").get<std::string>())     : std::nullopt;
     v.early_open_window = j.contains("early_open_window") && !j.at("early_open_window").is_null() ? std::optional<int>(j.at("early_open_window").get<int>())            : std::nullopt;
+}
+
+inline void from_json(const json& j, RoomClient::AttendanceUpdateResult& v)
+{
+    j.at("room_id").get_to(v.room_id);
+    j.at("attendee_id").get_to(v.attendee_id);
+    j.at("status").get_to(v.status);
+    j.at("reason").get_to(v.reason);
+
+    if (j.contains("guest"))
+        j.at("guest").get_to(v.guest);
+    if (j.contains("updated_at"))
+        j.at("updated_at").get_to(v.updated_at);
+}
+
+inline void to_json(json& j, const RoomClient::AttendanceUpdateResult& v)
+{
+    j = json{
+        {"room_id", v.room_id},
+        {"attendee_id", v.attendee_id},
+        {"status", v.status},
+        {"reason", v.reason},
+        {"guest", v.guest},
+        {"updated_at", v.updated_at}
+    };
 }

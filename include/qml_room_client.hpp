@@ -113,6 +113,12 @@ public:
                              int timeoutMs = 8000);
     Q_INVOKABLE void getAttendanceResults(const QString& roomUUID, int timeoutMs = 8000);
     Q_INVOKABLE void getMyAttendance(int limit, qint64 start = 0, qint64 end = 0, int timeoutMs = 8000);
+    Q_INVOKABLE void updateAttendanceResult(const QString& roomId,
+                                            const QString& attendeeId,
+                                            const QString& status,
+                                            const QString& reason,
+                                            bool guest,
+                                            int timeoutMs = 8000);
     // Getters
     bool joined() const { return joined_; }
     bool isCreator() const { return isCreator_; }
@@ -181,7 +187,7 @@ Q_SIGNALS:
     void listRoomsGot(QJsonObject result);
     void attendanceResultsGot(QJsonObject result);
     void myAttendanceGot(QJsonObject result);
-  
+    void attendanceUpdated(QJsonObject result);
 private:
     // Setters (NOTIFY emit 포함)
     void setJoining(bool v) {

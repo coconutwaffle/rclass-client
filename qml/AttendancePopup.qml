@@ -1,3 +1,4 @@
+// AttendancePopup.qml
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -50,13 +51,11 @@ Dialog {
                         clip: true
                         model: ListModel { id: roomModel }
 
-                        // --- 페이지네이션 상태 변수 ---
                         property int limit: 20
                         property int offset: 0
                         property bool loading: false
                         property bool allLoaded: false
 
-                        // --- 스크롤 감시 (끝에 닿으면 자동 로드) ---
                         onContentYChanged: {
                             if (!loading && !allLoaded &&
                                 contentY + height >= contentHeight - 200) {
@@ -81,14 +80,14 @@ Dialog {
                             color: ListView.isCurrentItem ? "#e6f3ff" : "white"
 
                             property string startText: {
-                                if (!lesson_start) return "—";
-                                const d = new Date(lesson_start);
-                                return Qt.formatDateTime(d, "yyyy.MM.dd hh:mm");
+                                if (!lesson_start) return "—"
+                                const d = new Date(lesson_start)
+                                return Qt.formatDateTime(d, "yyyy.MM.dd hh:mm")
                             }
                             property string endText: {
-                                if (!lesson_end) return "—";
-                                const d = new Date(lesson_end);
-                                return Qt.formatDateTime(d, "hh:mm");
+                                if (!lesson_end) return "—"
+                                const d = new Date(lesson_end)
+                                return Qt.formatDateTime(d, "hh:mm")
                             }
 
                             ColumnLayout {
@@ -104,8 +103,9 @@ Dialog {
                                 }
 
                                 Text {
-                                    text: status === "ended" ? "완료됨" :
-                                          status === "active" ? "진행 중" : status
+                                    text: status === "ended" ? "완료됨"
+                                         : status === "active" ? "진행 중"
+                                         : status
                                     color: status === "ended" ? "#888" : "#007acc"
                                     font.pointSize: 9
                                 }
@@ -123,7 +123,6 @@ Dialog {
                             }
                         }
 
-                        // --- 로딩 인디케이터 ---
                         footer: Rectangle {
                             width: parent.width
                             height: roomList.loading ? 40 : 0
@@ -131,7 +130,9 @@ Dialog {
                             color: "transparent"
                             Text {
                                 anchors.centerIn: parent
-                                text: roomList.allLoaded ? "모든 수업을 불러왔습니다" : "불러오는 중..."
+                                text: roomList.allLoaded
+                                      ? "모든 수업을 불러왔습니다"
+                                      : "불러오는 중..."
                                 color: "#777"
                                 font.pointSize: 10
                             }
@@ -249,11 +250,109 @@ Dialog {
                 popup.attendanceResult = {}
                 return
             }
+            // ✅ room_id가 없으면 현재 선택된 room의 ID를 주입
+            if (!result.room_id && roomList.currentIndex >= 0) {
+                result.room_id = roomModel.get(roomList.currentIndex).room_id
+                console.log("[Popup] Injected room_id:", result.room_id)
+            }
             console.log("[Popup] Attendance results received:", JSON.stringify(result))
             popup.attendanceResult = result
         }
+
+        function onAttendanceUpdated(result) {
+            console.log("[Popup] Attendance updated:", JSON.stringify(result))
+            editDialog.close()
+            if (popup.attendanceResult.room_id)
+                QmlRoomClient.getAttendanceResults(popup.attendanceResult.room_id, 8000)
+        }
     }
 
+    // === AttendanceView 시그널 수신 (학생 수정 요청) ===
+    Connections {
+        target: attendanceView
+        function onEditRequested(studentId, status, reason, guest) {
+            console.log("EditRequested: " + studentId)
+            editDialog.openWith(studentId, status, reason, guest)
+        }
+    }
+
+    // === 출결 수정 다이얼로그 ===
+    Dialog {
+        id: editDialog
+        title: "출결 수정"
+        modal: true
+        standardButtons: Dialog.Save | Dialog.Cancel
+
+        // 🔹 자동 크기 조정 (내용 + 버튼)
+        implicitWidth: Math.max(contentItem.implicitWidth + 64, 420)
+        implicitHeight: contentItem.implicitHeight + 60
+
+        property string targetStudentId: ""
+        property string targetStatus: ""
+        property string targetReason: ""
+        property bool targetGuest: false
+
+        function openWith(id, status, reason, guest) {
+            targetStudentId = id
+            targetStatus = status
+            targetReason = reason
+            targetGuest = guest
+            open()
+        }
+
+        contentItem: ColumnLayout {
+            id: layout
+            anchors.fill: parent
+            anchors.margins: 24   // 🔹 여백 늘림
+            spacing: 14           // 🔹 간격 여유 있게
+            Rectangle {
+                color: "transparent"
+                height: 8
+                Layout.fillWidth: true
+            }
+            Label {
+                text: "학생 ID: " + editDialog.targetStudentId
+                font.bold: true
+                font.pixelSize: 15
+                color: "#333"
+                Layout.fillWidth: true
+            }
+
+            ComboBox {
+                id: statusCombo
+                Layout.fillWidth: true
+                model: ["present", "late", "early_exit", "absent"]
+                currentIndex: model.indexOf(editDialog.targetStatus)
+            }
+
+            TextArea {
+                id: reasonField
+                Layout.fillWidth: true
+                Layout.preferredHeight: 60     // 🔹 여러 줄 입력 지원
+                wrapMode: TextEdit.Wrap
+                placeholderText: "사유 입력"
+                text: editDialog.targetReason
+            }
+
+            Item { Layout.fillHeight: true; height: 16 }
+        }
+
+        onAccepted: {
+            if (!popup.attendanceResult.room_id || targetStudentId === "")
+                return console.warn("[Popup] Invalid update request")
+            
+            QmlRoomClient.updateAttendanceResult(
+                popup.attendanceResult.room_id,
+                targetStudentId,
+                statusCombo.currentText,
+                reasonField.text,
+                targetGuest
+            )
+        }
+    }
+
+
+    // === 팝업 열릴 때 자동 로드 ===
     onOpened: {
         if (popup.classId && popup.classId.length > 0) {
             console.log("[Popup] Auto-loading rooms for class:", popup.classId)

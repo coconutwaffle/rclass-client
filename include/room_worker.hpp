@@ -89,6 +89,12 @@ public Q_SLOTS:
                              int timeoutMs = 8000);
     void getAttendanceResults(const QString& roomUUID, int timeoutMs = 8000);
     void getMyAttendance(int limit, qint64 start = 0, qint64 end = 0, int timeoutMs = 8000);
+    void updateAttendanceResult(const QString& roomId,
+                                const QString& attendeeId,
+                                const QString& status,
+                                const QString& reason,
+                                bool guest,
+                                int timeoutMs);
 Q_SIGNALS:
     void loggedIn(QString id);
     void joined(QString roomId, QString userId, bool isCreator);
@@ -134,6 +140,7 @@ Q_SIGNALS:
     void listRoomsGot(QJsonObject result);
     void attendanceResultsGot(QJsonObject result);
     void myAttendanceGot(QJsonObject result);
+    void attendanceUpdated(QJsonObject result);
 private:
     std::unique_ptr<RoomClient> core_{nullptr};
     std::unique_ptr<LocalTrackManager> local_{nullptr}; // 선택
