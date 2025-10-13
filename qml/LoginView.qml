@@ -13,7 +13,9 @@ Rectangle {
     readonly property bool isLoginMode: mode === 0
     readonly property bool isJoinMode: mode === 1
 
+    // 외부 신호
     signal openClass()
+    signal openAttendance()
 
     width: preferredWidth
     height: preferredHeight
@@ -66,8 +68,6 @@ Rectangle {
                         placeholderText: "아이디 또는 이메일"
                         Layout.fillWidth: true
                         enabled: !QmlRoomClient.loggingIn
-                        text: ""
-                        focus: true
                         visible: !QmlRoomClient.loggedIn
                         Keys.onReturnPressed: loginButton.clicked()
                         Keys.onEnterPressed: loginButton.clicked()
@@ -79,7 +79,6 @@ Rectangle {
                         Layout.fillWidth: true
                         echoMode: TextInput.Password
                         enabled: !QmlRoomClient.loggingIn
-                        text: ""
                         visible: !QmlRoomClient.loggedIn
                         Keys.onReturnPressed: loginButton.clicked()
                         Keys.onEnterPressed: loginButton.clicked()
@@ -99,21 +98,24 @@ Rectangle {
                         }
                     }
 
-                    // 로그인 성공 시 자동으로 룸 가입 탭으로 전환 (선택)
-                    Connections {
-                        target: QmlRoomClient
-                        // function onLoggedInChanged() {
-                        //     if (QmlRoomClient.loggedIn) {
-                        //         root.mode = 1
-                        //     }
-                        // }
-                    }
+                    // 로그인 후 관리 버튼들
                     Button {
                         id: classButton
                         Layout.fillWidth: true
-                        text: "Class 관리"
+                        text: "📚 Class 관리"
                         visible: QmlRoomClient.loggedIn
                         onClicked: root.openClass()
+                    }
+
+                    Button {
+                        id: attendanceButton
+                        Layout.fillWidth: true
+                        text: "🧾 내 출결 보기"
+                        visible: QmlRoomClient.loggedIn
+                        onClicked: {
+                            console.log("[LoginView] 내 출결 보기 클릭됨")
+                            root.openAttendance()
+                        }
                     }
 
                     // 에러 표시
@@ -166,7 +168,6 @@ Rectangle {
                         }
                     }
 
-                    // 가입 상태/정보 표시
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 8
@@ -176,7 +177,6 @@ Rectangle {
                         Label { text: "(" + QmlRoomClient.userId + ")" }
                     }
 
-                    // 에러 표시
                     Text {
                         Layout.fillWidth: true
                         text: QmlRoomClient.lastError
@@ -188,7 +188,6 @@ Rectangle {
             }
         }
 
-        // 글로벌 Busy 표시 (선택)
         BusyIndicator {
             Layout.alignment: Qt.AlignHCenter
             running: QmlRoomClient.loggingIn || QmlRoomClient.joining

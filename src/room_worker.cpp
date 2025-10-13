@@ -1031,3 +1031,36 @@ void RoomWorker::getAttendanceResults(const QString& roomUUID, int timeoutMs)
         Q_EMIT errorCode(err);
     }
 }
+
+void RoomWorker::getMyAttendance(int limit, qint64 start, qint64 end, int timeoutMs) {
+    try {
+        LOGI("getMyAttendance",
+             "limit=" << limit
+             << ", start=" << start
+             << ", end=" << end
+             << ", timeoutMs=" << timeoutMs);
+
+        // 🔹 core_는 RoomClient 인스턴스로 가정
+        auto rs = core_->getMyAttendance(limit,
+                                         (start > 0 ? std::optional<uint64_t>(start) : std::nullopt),
+                                         (end > 0 ? std::optional<uint64_t>(end) : std::nullopt),
+                                         timeoutMs);
+
+        // 🔹 JSON 변환
+        nlohmann::json j = rs;
+        QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(j.dump()));
+
+        LOGI("getMyAttendance", "Emitting signal with " << rs.records.size() << " records");
+
+        // 🔹 결과 전송 (QML에서 Connections.onMyAttendanceGot 로 수신)
+        Q_EMIT myAttendanceGot(doc.object());
+    }
+    catch (const std::exception& e) {
+        LOGE("RoomWorker::getMyAttendance", e.what());
+        QJsonObject err;
+        err["from"] = "RoomWorker";
+        err["func"] = "getMyAttendance";
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+}

@@ -118,6 +118,9 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
         setLastError(QString());
         setAttendanceResult(res);
     });
+    connect(worker_, &RoomWorker::myAttendanceGot, this, [this](const QJsonObject& res){
+        Q_EMIT myAttendanceGot(res);
+    });
     connect(worker_, &RoomWorker::attendanceResultsGot, this, [this](const QJsonObject& res){
         Q_EMIT attendanceResultsGot(res);
     });
@@ -360,4 +363,12 @@ void QmlRoomClient::listRoomsByClass(const const QString& classId,
 void QmlRoomClient::getAttendanceResults(const QString& roomUUID, int timeoutMs){
     QMetaObject::invokeMethod(worker_, "getAttendanceResults", Qt::QueuedConnection,
                               Q_ARG(QString, roomUUID), Q_ARG(int, timeoutMs));
+}
+
+void QmlRoomClient::getMyAttendance(int limit, qint64 start, qint64 end, int timeoutMs) {
+    QMetaObject::invokeMethod(worker_, "getMyAttendance", Qt::QueuedConnection,
+                              Q_ARG(int, limit),
+                              Q_ARG(qint64, start),
+                              Q_ARG(qint64, end),
+                              Q_ARG(int, timeoutMs));
 }

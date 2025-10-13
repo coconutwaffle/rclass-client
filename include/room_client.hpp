@@ -135,6 +135,19 @@ public:
         int end = 0;
     };
 
+    // === 한 수업에 대한 출결 결과 ===
+    struct MyAttendanceRecord {
+        RoomInfo room_info;
+        AttendanceResult result;
+    };
+
+    // === 전체 조회 결과 ===
+    struct MyAttendanceResponse {
+        int limit = 0;
+        int total_count = 0;
+        std::vector<MyAttendanceRecord> records;
+    };
+
     // --- 콜백 타입 정의 ---
     using ChatReceivedCallback  = std::function<void(const ChatMessage&)>;
     using TransportCallback     = std::function<void(const TransportKind&, const std::string&)>;
@@ -233,7 +246,12 @@ public:
     // --- Attendance 관련 ---
     LessonAttendance getAttendanceResults(const std::string& roomId,
                                                     int timeoutMs = 8000);
-
+    MyAttendanceResponse getMyAttendance(
+        int limit = 20,
+        std::optional<uint64_t> start = std::nullopt,
+        std::optional<uint64_t> end = std::nullopt,
+        int timeoutMs = 8000
+    );
     // --- LessonTime 관련 ---
     LessonTime addClassTime(const std::string& classId,
                             const std::string& startWeekday,
@@ -350,6 +368,34 @@ inline void from_json(const nlohmann::json& j, RoomClient::RoomListResponse& r)
     if (j.contains("end"))    r.end    = parseInt(j["end"]);
 }
 
+
+// MyAttendanceRecord
+inline void to_json(json& j, const RoomClient::MyAttendanceRecord& m) {
+    j = json{
+        {"room_info", m.room_info},
+        {"result", m.result}
+    };
+}
+
+inline void from_json(const json& j, RoomClient::MyAttendanceRecord& m) {
+    j.at("room_info").get_to(m.room_info);
+    j.at("result").get_to(m.result);
+}
+
+// MyAttendanceResponse
+inline void to_json(json& j, const RoomClient::MyAttendanceResponse& r) {
+    j = json{
+        {"limit", r.limit},
+        {"total_count", r.total_count},
+        {"records", r.records}
+    };
+}
+
+inline void from_json(const json& j, RoomClient::MyAttendanceResponse& r) {
+    if (j.contains("limit")) j.at("limit").get_to(r.limit);
+    if (j.contains("total_count")) j.at("total_count").get_to(r.total_count);
+    if (j.contains("records")) j.at("records").get_to(r.records);
+}
 
 inline void from_json(const nlohmann::json& j, RoomClient::LessonTime& lt) {
     j.at("lesson_time_id").get_to(lt.lesson_time_id);

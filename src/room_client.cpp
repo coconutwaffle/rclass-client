@@ -713,3 +713,38 @@ RoomClient::getAttendanceResults(const std::string& roomId, int timeoutMs)
     return res.get<RoomClient::LessonAttendance>();
 }
 
+
+RoomClient::MyAttendanceResponse
+RoomClient::RoomClient::getMyAttendance(
+    int limit,
+    std::optional<uint64_t> start,
+    std::optional<uint64_t> end,
+    int timeoutMs
+) {
+    json payload = { {"limit", limit} };
+
+    if (start.has_value()) payload["start"] = start.value();
+    if (end.has_value())   payload["end"] = end.value();
+
+    LOGI("getMyAttendance",
+         "Requesting my attendance list (limit=" << limit
+         << ", start=" << (start ? std::to_string(*start) : "none")
+         << ", end=" << (end ? std::to_string(*end) : "none")
+         << ", timeout=" << timeoutMs << ")");
+
+    // 🔹 서버로 요청
+    auto res = requester->request("get_my_attendance", payload, timeoutMs).get();
+
+    // 🔹 응답 유효성 검사
+    if (!res.is_object() || !res.contains("records")) {
+        throw std::runtime_error("Invalid response format from get_my_attendance");
+    }
+
+    // 🔹 JSON → 구조체 변환
+    auto parsed = res.get<RoomClient::MyAttendanceResponse>();
+
+    LOGI("getMyAttendance",
+         "Received " << parsed.records.size() << " records (total=" << parsed.total_count << ")");
+
+    return parsed;
+}

@@ -13,5 +13,6 @@
         <file>GroupView.qml</file>
         <file>ClassView.qml</file>
         <file>AttendancePopup.qml</file>
+        <file>MyAttendanceView.qml</file>
     </qresource>
 </RCC>
