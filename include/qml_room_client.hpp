@@ -176,7 +176,6 @@ Q_SIGNALS:
     void produced(QString producerId);
     void consumed(QString producerId, qint64 trackPtr);
     void localVideotrackReady(qint64 trackPtr);
-    void remoteVideoTrackReady(QString pid, qint64 trackPtr);
     void chatSent(QJsonObject result);
     void chatHist(QJsonArray result);
     void groupsGot(QJsonArray groups);

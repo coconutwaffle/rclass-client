@@ -49,6 +49,7 @@ public:
     struct AttendanceResult {
         std::string status;   // "present" | "late" | "early_exit" | "absent"
         std::string reason;
+        std::string name;
         bool guest = false;
         EyesDetector::Summary detail;
         std::vector<EyesDetector::BlockAgg> per_block;  // ← 재사용
@@ -303,7 +304,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::ChatMessage, seq, msgId, msg, mod
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::GroupUpdateData, groupId, video_id, audio_id, clientId)
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::AttendanceResult,
-    status, reason, guest, detail, per_block
+    status, reason, guest, detail, per_block, name
 )
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::LessonAttendance,

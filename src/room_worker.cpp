@@ -327,6 +327,13 @@ void RoomWorker::consumeAudio(QString producerId, QString kind, int timeoutMs)
     LOGI("room_worker", "consumeAudio(" <<producerId.toStdString()<<", "<<kind.toStdString()<< ") called");
     try
     {
+        for (const auto& [groupId, info] : localGroups) {
+            if(producerId == info.audioProducerId)
+            {
+                Q_EMIT remoteAudioTrackReady(producerId, static_cast<void*>(info.audioTrack.get()));
+                return;
+            }
+        }
         auto consumer = core_->consume(producerId.toStdString(), kind.toStdString(), timeoutMs);
         if (consumer) {
             auto track = consumer->GetTrack();
@@ -407,38 +414,6 @@ void RoomWorker::chatHistory(int startSeq, int endSeq, int timeoutMs)
         QJsonObject err;
         err["from"] = QString::fromStdString("RoomWorker");
         err["func"] = QString::fromStdString("chatHistory");
-        err["what"] = QString::fromUtf8(e.what());
-        Q_EMIT errorCode(err);
-    }
-}
-
-void RoomWorker::setGroup(int groupId, QString videoId, QString audioId, int timeoutMs)
-{
-    try
-    {
-        core_->setGroup(groupId, videoId.toStdString(), audioId.toStdString(), timeoutMs);
-    }
-    catch (const std::exception &e)
-    {
-        QJsonObject err;
-        err["from"] = QString::fromStdString("RoomWorker");
-        err["func"] = QString::fromStdString("setGroup");
-        err["what"] = QString::fromUtf8(e.what());
-        Q_EMIT errorCode(err);
-    }
-}
-
-void RoomWorker::delGroup(int groupId, int timeoutMs)
-{
-    try
-    {
-        core_->delGroup(groupId, timeoutMs);
-    }
-    catch (const std::exception &e)
-    {
-        QJsonObject err;
-        err["from"] = QString::fromStdString("RoomWorker");
-        err["func"] = QString::fromStdString("delGroup");
         err["what"] = QString::fromUtf8(e.what());
         Q_EMIT errorCode(err);
     }

@@ -22,9 +22,11 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
         Q_EMIT localVideotrackReady(reinterpret_cast<qint64>(trackPtr));
     });
     connect(worker_, &RoomWorker::remoteVideoTrackReady, this, [this](QString producerId, void* trackPtr){
-        LOGI("qml_room_client.cpp", "remoteVidotrackReady Emit");
         LOGI("qml_room_client.cpp", "producerId" << producerId.toStdString());
-        Q_EMIT remoteVideoTrackReady(producerId, reinterpret_cast<qint64>(trackPtr));
+        Q_EMIT consumed(producerId, reinterpret_cast<qint64>(trackPtr));
+    });
+    connect(worker_, &RoomWorker::remoteAudioTrackReady, this, [this](QString producerId, void* trackPtr){
+        LOGI("qml_room_client.cpp", "producerId" << producerId.toStdString());
         Q_EMIT consumed(producerId, reinterpret_cast<qint64>(trackPtr));
     });
     connect(worker_, &RoomWorker::devicesRefreshed, this, [this](QVariantList Devices, int type){

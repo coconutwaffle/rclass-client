@@ -255,7 +255,6 @@ Dialog {
                 result.room_id = roomModel.get(roomList.currentIndex).room_id
                 console.log("[Popup] Injected room_id:", result.room_id)
             }
-            console.log("[Popup] Attendance results received:", JSON.stringify(result))
             popup.attendanceResult = result
         }
 

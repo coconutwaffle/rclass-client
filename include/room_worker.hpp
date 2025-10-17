@@ -57,8 +57,6 @@ public Q_SLOTS:
     // 채팅/그룹
     void chatSend(QString msg, QString mode, QJsonArray sendTo, int timeoutMs=8000);
     void chatHistory(int startSeq, int endSeq, int timeoutMs=8000);
-    void setGroup(int groupId, QString videoId, QString audioId, int timeoutMs=8000);
-    void delGroup(int groupId, int timeoutMs=8000);
     void getGroups(int timeoutMs=8000);
     void getOnlineUsers(int timeoutMs=8000);
 
@@ -107,8 +105,6 @@ Q_SIGNALS:
     void groupDeleted(int groupId);
 
     void produced(QString producerId);
-    // Note: This signal is being replaced by videoTrackReady for clarity
-    // void consumed(QString consumerId, QObject* renderer); 
 
     // A raw track pointer is sent from worker thread to main thread.
     void remoteVideoTrackReady(QString producerId, void* track);

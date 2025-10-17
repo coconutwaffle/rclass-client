@@ -47,6 +47,7 @@ public:
             { IsLocalRole, "isLocal" }
         };
     }
+    
     Q_INVOKABLE QVariantMap get(int row) const {
         QVariantMap map;
         if (row < 0 || row >= m_items.size())
@@ -58,8 +59,23 @@ public:
         map["clientId"] = o.value("clientId").toVariant();
         return map;
     }
+
+    Q_INVOKABLE bool moveRow(int from, int to) {
+        if (from < 0 || from >= m_items.size() || to < 0 || to >= m_items.size())
+            return false;
+        if (from == to) return false;
+
+        beginMoveRows({}, from, from, {}, (from < to) ? to + 1 : to);
+        m_items.move(from, to);
+        endMoveRows();
+        return true;
+    }
+
 Q_SIGNALS:
-    void countChanged();  
+    void countChanged();
+    void videoIdChanged(int groupId, QString newValue);
+    void audioIdChanged(int groupId, QString newValue);
+    void clientIdChanged(int groupId, QString newValue);
 
 public Q_SLOTS:
     // QML에서 JS 배열로 호출할 수 있는 버전
@@ -91,7 +107,6 @@ public Q_SLOTS:
     // C++에서 QJsonObject로도 연결 가능
     void upsert(const QJsonObject& obj) {
         upsertJson(obj);
-        Q_EMIT countChanged(); 
     }
 
     bool removeById(const int id) {
@@ -129,10 +144,21 @@ private:
                 m_items[i] = obj;
 
                 QVector<int> roles;
-                if (old.value("video_id")  != obj.value("video_id"))  roles << VideoIdRole;
-                if (old.value("audio_id")  != obj.value("audio_id"))  roles << AudioIdRole;
-                if (old.value("clientId")  != obj.value("clientId"))  roles << ClientIdRole;
-
+                if (old.value("video_id")  != obj.value("video_id"))  
+                {
+                    roles << VideoIdRole;
+                    Q_EMIT videoIdChanged(id, obj.value("video_id").toString());
+                }
+                if (old.value("audio_id")  != obj.value("audio_id"))  
+                {
+                    roles << AudioIdRole;
+                    Q_EMIT audioIdChanged(id, obj.value("audio_id").toString());
+                }
+                if (old.value("clientId")  != obj.value("clientId"))  
+                {
+                    roles << ClientIdRole;
+                    Q_EMIT clientIdChanged(id, obj.value("clientId").toString());
+                }
                 const auto idx = index(i, 0);
                 if (!roles.isEmpty())
                     Q_EMIT dataChanged(idx, idx, roles);
@@ -144,6 +170,7 @@ private:
         beginInsertRows({}, pos, pos);
         m_items.insert(pos, obj);
         endInsertRows();
+        Q_EMIT countChanged();
     }
 
 private:

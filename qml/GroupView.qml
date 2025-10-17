@@ -14,6 +14,7 @@ Item {
     property bool hasFullView: false
 
     Component { id: rendererComponent; VideoTrackRenderer {} }
+    Component { id: audioRendererComponent; AudioTrackRenderer {} }
 
     // === 이벤트 라우터 ===
     QtObject {
@@ -61,7 +62,7 @@ Item {
             flickableDirection: Flickable.VerticalFlick
             clip: true
 
-            delegate: Item {
+            delegate: Rectangle {
                 id: delegateItem
                 property alias mediaViewRef: mediaView
                 width: 200
@@ -143,6 +144,23 @@ Item {
                         // 전체 보기 버튼 텍스트 갱신
                         if (delegateItem.isFullView)
                             fullPlayButton.text = playing ? "Stop" : "Play"
+                    }
+                }
+                Button {
+                    id: deleteButton
+                    text: "삭제"
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    visible: model.isLocal === true   // 🔸 isLocal인 경우만 노출
+                    background: Rectangle {
+                        color: "red"
+                        radius: 4
+                    }
+                    onClicked: {
+                        const gid = model.groupId
+                        console.log("Stop publishing group:", gid)
+                        if (groupModel) groupModel.removeById(gid)
+                        QmlRoomClient.stopGroupPublishing(gid)
                     }
                 }
             }
@@ -291,30 +309,22 @@ Item {
                     Layout.fillWidth: true
                     Button {
                         id: startShareButton
-                        text: sharePanel.publishing ? "공유 중지" : "공유 시작"
-                        highlighted: sharePanel.publishing
+                        text: "공유 시작"
                         Layout.fillWidth: true
 
                         onClicked: {
-                            if (!sharePanel.publishing) {
-                                const type = shareTypeCombo.model[shareTypeCombo.currentIndex].type
-                                const videoIndex =
-                                    targetCombo.currentIndex > 0
-                                        ? targetCombo.model[targetCombo.currentIndex].index ?? (targetCombo.currentIndex - 1)
-                                        : -1
-                                const audioIndex =
-                                    audioCombo.currentIndex > 0
-                                        ? audioCombo.model[audioCombo.currentIndex].index ?? (audioCombo.currentIndex - 1)
-                                        : -1
+                            const type = shareTypeCombo.model[shareTypeCombo.currentIndex].type
+                            const videoIndex =
+                                targetCombo.currentIndex > 0
+                                    ? targetCombo.model[targetCombo.currentIndex].index ?? (targetCombo.currentIndex - 1)
+                                    : -1
+                            const audioIndex =
+                                audioCombo.currentIndex > 0
+                                    ? audioCombo.model[audioCombo.currentIndex].index ?? (audioCombo.currentIndex - 1)
+                                    : -1
 
-                                console.log("startGroupPublishing", videoIndex, type, audioIndex)
-                                QmlRoomClient.startGroupPublishing(videoIndex, type, audioIndex)
-                                sharePanel.publishing = true
-                            } else {
-                                if (sharePanel.currentGroupId >= 0)
-                                    QmlRoomClient.stopGroupPublishing(sharePanel.currentGroupId)
-                                sharePanel.publishing = false
-                            }
+                            console.log("startGroupPublishing", videoIndex, type, audioIndex)
+                            QmlRoomClient.startGroupPublishing(videoIndex, type, audioIndex)
                         }
                     }
 
@@ -348,6 +358,10 @@ Item {
                 if (!delegateItem) continue
 
                 if (currentItem.video_id === producerId) {
+                    if (delegateItem.mediaViewRef.videoSource) {
+                        delegateItem.mediaViewRef.videoSource.destroy()
+                        delegateItem.mediaViewRef.videoSource = null
+                    }
                     var renderer = rendererComponent.createObject(delegateItem)
                     renderer.attachTrackFromPointer(trackPtr)
                     delegateItem.mediaViewRef.videoSource = renderer
@@ -362,9 +376,13 @@ Item {
                 }
 
                 if (currentItem.audio_id === producerId) {
-                    var aRenderer = Qt.createQmlObject('import Coconut 1.0; AudioTrackRenderer {}', delegateItem)
+                    if (delegateItem.mediaViewRef.audioRenderer) {
+                        delegateItem.mediaViewRef.audioRenderer.destroy()
+                        delegateItem.mediaViewRef.audioRenderer = null
+                    }
+                    var aRenderer = audioRendererComponent.createObject(delegateItem)
                     aRenderer.attachTrackFromPointer(trackPtr)
-                    delegateItem.children[0].audioRenderer = aRenderer
+                    delegateItem.mediaViewRef.audioRenderer = aRenderer
                     break
                 }
             }
@@ -383,6 +401,55 @@ Item {
         function onGroupDeleted(gid) {
             if (groupModel) groupModel.removeById(gid)
             eventLinter.focusDelegate(null)
+        }
+    }
+    Connections {
+        target: groupModel
+
+        function onVideoIdChanged(groupId, newValue) {
+            console.log("video_id changed:", groupId, newValue)
+            restartMedia(groupId, true, false)
+        }
+
+        function onAudioIdChanged(groupId, newValue) {
+            console.log("audio_id changed:", groupId, newValue)
+            restartMedia(groupId, false, true)
+        }
+    }
+
+    function restartMedia(groupId, videoChanged, audioChanged) {
+        for (var i = 0; i < groupModel.count; ++i) {
+            var data = groupModel.get(i)
+            if (data.groupId === groupId) {
+                var delegateItem = grid.itemAtIndex(i)
+                if (!delegateItem) return
+
+                // 🔸 stop old video
+                if (videoChanged && delegateItem.mediaViewRef.videoSource) {
+                    delegateItem.mediaViewRef.videoSource.destroy()
+                    delegateItem.mediaViewRef.videoSource = null
+                    QmlRoomClient.closeConsumer(data.video_id)
+                }
+
+                // 🔸 stop old audio
+                if (audioChanged && delegateItem.mediaViewRef.audioRenderer) {
+                    delegateItem.mediaViewRef.audioRenderer.destroy()
+                    delegateItem.mediaViewRef.audioRenderer = null
+                    QmlRoomClient.closeConsumer(data.audio_id)
+                }
+
+                // 🔸 start new ones
+                if (videoChanged && data.video_id && data.video_id !== "NULL") {
+                    console.log("consume new video", data.video_id)
+                    QmlRoomClient.consumeVideo(data.video_id)
+                }
+
+                if (audioChanged && data.audio_id && data.audio_id !== "NULL") {
+                    console.log("consume new audio", data.audio_id)
+                    QmlRoomClient.consumeAudio(data.audio_id)
+                }
+                break
+            }
         }
     }
 }
