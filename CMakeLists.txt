@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.15)
 project(MyMediasoupAPI LANGUAGES CXX)
 
-# --- 1) 컴파일러/런타임/인코딩 옵션 ---
+# --- 1) Compiler/Runtime/Encoding Options ---
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -17,26 +17,26 @@ add_definitions(
   -DWEBRTC_WIN
 )
 
+set(OUTPUT_DIR ${CMAKE_BINARY_DIR}/bin/)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${OUTPUT_DIR})
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${OUTPUT_DIR})
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${OUTPUT_DIR})
 
-# --- 2) 경로 설정(환경에 맞게 수정) ---
+# --- 2) Path Settings ---
 if(NOT DEFINED WEBRTC_SRC OR NOT DEFINED WEBRTC_OUT)
     message(FATAL_ERROR "You must set -DWEBRTC_SRC and -DWEBRTC_OUT when running CMake.")
 endif()
 set(WIN_SDK_LIBS
-    # MediaFoundation / DMO / DirectShow
     msdmo dmoguids strmiids wmcodecdspuuid amstrmid mfplat mf mfuuid
-    # 네트워킹/보안/기본 Win32
     winmm ws2_32 iphlpapi secur32 crypt32 dbghelp
     ole32 oleaut32 uuid user32 gdi32 bcrypt advapi32 shell32
     Shcore Dwmapi
 )
-set(THIRD_PARTY_DIR D:/shin/project/Rclass/lib)
-
+set(THIRD_PARTY_DIR ${CMAKE_SOURCE_DIR}/../third_party)
 file(GLOB_RECURSE WEBRTC_LIBS "${WEBRTC_OUT}/obj/*.lib")
-file(GLOB_RECURSE OPENCV ${THIRD_PARTY_DIR}/opencv/build/install/x64/vc17/staticlib/*.lib)
+file(GLOB_RECURSE OPENCV "${CMAKE_SOURCE_DIR}/../out/${CMAKE_BUILD_TYPE}/opencv/x64/vc17/staticlib/*.lib")
 
-
-# --- 3) 포함 경로: 소스 루트 + gen + 서드파티 ---
+# --- 3) Include Paths ---
 include_directories(
     include
     ${WEBRTC_SRC}
@@ -50,76 +50,50 @@ include_directories(
     ${THIRD_PARTY_DIR}/opencv/build/install/include
 )
 
-# --- 4) webrtc.lib 링크 디렉터리 ---
+# --- 4) Link Directories ---
 link_directories(
     ${WEBRTC_OUT}/obj
 )
 
-# requster
-add_library(requester SHARED
+# --- 6) Requester (STATIC Library using BoringSSL) ---
+add_library(requester STATIC 
     src/socket_request.cpp
+    include/json_message.hpp
 )
-target_compile_definitions(requester PRIVATE EXPORT)
-# requster TLS 옵션
-option(USE_TLS "Use TLS (wss://) for socket.io" ON)
-if(USE_TLS)
-    message(STATUS "Linking with prebuilt sioclient_tls.lib")
-    find_package(OpenSSL REQUIRED)
-
-    target_link_libraries(requester
-        PRIVATE
-        "${THIRD_PARTY_DIR}/socket.io-client-cpp/build/sioclient_tls.lib"
-        OpenSSL::SSL
-        OpenSSL::Crypto
-    )
-else()
-    message(STATUS "Linking with prebuilt sioclient.lib")
-    target_link_libraries(requester
-        PRIVATE
-        "${THIRD_PARTY_DIR}/socket.io-client-cpp/build/sioclient.lib"
-    )
-endif()
-
-# requester test
-add_executable(socket_test src/socket_test.cpp)
-target_link_libraries(socket_test
+target_include_directories(requester
     PRIVATE
-    requester
+        "${THIRD_PARTY_DIR}/socket.io-client-cpp/src"
+        "${WEBRTC_SRC}/third_party/boringssl/src/include"
 )
 
-
-# set(dlib_root D:/shin/project/Rclass/lib/dlib)
-# add_subdirectory(${dlib_root} ${CMAKE_CURRENT_BINARY_DIR}/dlib_build)
-# set(ONN_ROOT D:/shin/project/Rclass/lib/onnxruntime-win-x64-1.22.0)
-
-add_library(detect_eyse SHARED
+# --- detect_eyse (Static Library) ---
+add_library(detect_eyse STATIC 
     src/detect_eyes.cpp
 )
 
 target_include_directories(detect_eyse
     PUBLIC
         include
-        # ${ONN_ROOT}/include
 )
-
-# DLL 내보내기용 매크로 정의
-target_compile_definitions(detect_eyse PRIVATE EXPORT)
-
 target_link_libraries(detect_eyse
     PUBLIC
-        # dlib::dlib
         ${OPENCV}
 )
 
+target_compile_definitions(requester PUBLIC BUILD_STATIC_LIB)
 
 # API import
 add_library(MyMediasoupAPI SHARED
     src/room_client.cpp
+    include/room_client.hpp
     src/LocalTrackManager.cpp
+    include/LocalTrackManager.hpp
     src/raw_frame.cpp
+    include/raw_frame.hpp
     src/capturer_track_source.cpp
     src/opencv_track_source.cpp
     src/winrt_track_source.cpp
+    include/winrt_track_source.hpp
     src/OpenCvCameraList.cpp
 )
 # --- WinRT Capture static lib ---
@@ -130,7 +104,6 @@ add_library(winrt_capture STATIC
     src/gpu_manager.cpp
     src/d3d_device_factory.cpp
 )
-#target_compile_features(winrt_capture PRIVATE cxx_std_20)
 target_include_directories(winrt_capture PUBLIC include)
 target_link_libraries(winrt_capture PRIVATE
     windowsapp
@@ -142,17 +115,20 @@ target_link_libraries(winrt_capture PRIVATE
 
 target_compile_definitions(MyMediasoupAPI PRIVATE EXPORT)
 
+# --- Link MyMediasoupAPI Dependencies ---
 target_link_libraries(MyMediasoupAPI
     PUBLIC
     ${WEBRTC_LIBS}
     ${WIN_SDK_LIBS}
-    ${THIRD_PARTY_DIR}/libmediasoupclient/build/mediasoupclient.lib
-    ${THIRD_PARTY_DIR}/libmediasoupclient/build/_deps/libsdptransform-build/sdptransform.lib
-    requester
+    "${CMAKE_SOURCE_DIR}/../builds/${CMAKE_BUILD_TYPE}/mediasoup/mediasoupclient.lib"
+    "${CMAKE_SOURCE_DIR}/../builds/${CMAKE_BUILD_TYPE}/mediasoup/_deps/libsdptransform-build/sdptransform.lib"
+    "${CMAKE_SOURCE_DIR}/../builds/${CMAKE_BUILD_TYPE}/socketio/sioclient_tls.lib"
     ${OPENCV}
     detect_eyse
     winrt_capture
 )
+
+# --- 8) Executables ---
 
 #API test
 add_executable(api_test
@@ -163,7 +139,6 @@ target_link_libraries(api_test
     MyMediasoupAPI
 )
 
-# 실행파일 (DLL 사용)
 add_executable(test_detect_eyse
     src/test_eye_detect.cpp
 )

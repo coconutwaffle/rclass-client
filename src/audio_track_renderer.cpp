@@ -1,4 +1,5 @@
 #include "audio_track_renderer.hpp"
+#include <log.hpp>
 
 using namespace std;
 
@@ -28,6 +29,7 @@ AudioTrackRenderer::~AudioTrackRenderer()
 
 void AudioTrackRenderer::attachTrack(webrtc::AudioTrackInterface* track)
 {
+    LOGI("AudioTrackRenderer", "attachTrackFromPointer called, track="<< track);
     // raw → scoped_refptr에 보관
     if (track_ == track) // 같은 포인터면 무시
         return;
@@ -66,6 +68,7 @@ void AudioTrackRenderer::attachTrackFromPointer(qint64 trackPtr)
 
 void AudioTrackRenderer::detachTrack()
 {
+    LOGI("AudioTrackRenderer", "detachTrack() called, track="<< track_.get());
     if (track_) {
         track_->RemoveSink(this);
         track_ = nullptr; // ref 감소 → 필요 시 해제

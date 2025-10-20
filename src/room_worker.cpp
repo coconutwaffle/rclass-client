@@ -132,13 +132,12 @@ bool RoomWorker::initialize()
             std::cout << "[CALLBACK] " << ev.dump() << std::endl;
         };
         idect_ = std::make_shared<EyesDetector>(cfg);
-        local_ = std::make_unique<LocalTrackManager>(idect_);
+        local_ = &LocalTrackManager::Instance(idect_);
         return true;
     }
     catch (const std::exception &e)
     {
         core_.reset();
-        local_.reset();
         QJsonObject err;
         err["from"] = QString::fromStdString("RoomWorker");
         err["func"] = QString::fromStdString("initialize");
@@ -152,7 +151,6 @@ void RoomWorker::dystroy()
 {
     Q_ASSERT(QThread::currentThread() == thread());  
     core_.reset();
-    local_.reset();
 }
 void RoomWorker::login(const QString& id, const QString& pwd, int timeoutMs)
 {

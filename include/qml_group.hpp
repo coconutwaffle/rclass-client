@@ -73,8 +73,8 @@ public:
 
 Q_SIGNALS:
     void countChanged();
-    void videoIdChanged(int groupId, QString newValue);
-    void audioIdChanged(int groupId, QString newValue);
+    void videoIdChanged(int groupId, QString oldValue, QString newValue);
+    void audioIdChanged(int groupId, QString oldValue, QString newValue);
     void clientIdChanged(int groupId, QString newValue);
 
 public Q_SLOTS:
@@ -147,12 +147,12 @@ private:
                 if (old.value("video_id")  != obj.value("video_id"))  
                 {
                     roles << VideoIdRole;
-                    Q_EMIT videoIdChanged(id, obj.value("video_id").toString());
+                    Q_EMIT videoIdChanged(id, old.value("video_id").toString(), obj.value("video_id").toString());
                 }
                 if (old.value("audio_id")  != obj.value("audio_id"))  
                 {
                     roles << AudioIdRole;
-                    Q_EMIT audioIdChanged(id, obj.value("audio_id").toString());
+                    Q_EMIT audioIdChanged(id, old.value("audio_id").toString(), obj.value("audio_id").toString());
                 }
                 if (old.value("clientId")  != obj.value("clientId"))  
                 {

@@ -12,10 +12,7 @@
 #include <socket_request.hpp>
 #include <detect_eyes.hpp>
 
-//from mediasoup
 #include <json.hpp>
-#include <mediasoupclient.hpp>
-
 #include <export_api.hpp>
 
 class EXPORT_API RoomClient
@@ -160,7 +157,7 @@ public:
     // --- 콜백 타입 정의 ---
     using ChatReceivedCallback  = std::function<void(const ChatMessage&)>;
     using TransportCallback     = std::function<void(const TransportKind&, const std::string&)>;
-    using CloseCallback         = std::function<void(sio::client::close_reason const&)>;
+    using CloseCallback         = std::function<void(CloseReason)>;
     using GroupCreateCallback   = std::function<void(const GroupUpdateData&)>;
     using GroupEditCallback     = std::function<void(const GroupUpdateData&)>;
     using GroupDeleteCallback   = std::function<void(int groupId)>;
@@ -188,7 +185,7 @@ public:
         Callbacks()
             : onChatRecved([](const ChatMessage&) {}),
               onTransportState([](const TransportKind&, const std::string&) {}),
-              onClose([](sio::client::close_reason const&) {}),
+              onClose([](CloseReason) {}),
               onGroupCreate([](const GroupUpdateData&){}),
               onGroupEdit([](const GroupUpdateData&){}),
               onGroupDelete([](int){}),

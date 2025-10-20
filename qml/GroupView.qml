@@ -350,6 +350,7 @@ Item {
 
         function onConsumed(producerId, trackPtr) {
             if (trackPtr === 0) return
+            console.log("onConsumed called", producerId)
             trackPtrMap[producerId] = trackPtr
 
             for (var i = 0; i < groupModel.count; i++) {
@@ -406,50 +407,75 @@ Item {
     Connections {
         target: groupModel
 
-        function onVideoIdChanged(groupId, newValue) {
-            console.log("video_id changed:", groupId, newValue)
-            restartMedia(groupId, true, false)
+        function onVideoIdChanged(groupId, oldId, newId) {
+            restartMedia(groupId, { videoChanged: true, oldVideoId: oldId, newVideoId: newId })
         }
 
-        function onAudioIdChanged(groupId, newValue) {
-            console.log("audio_id changed:", groupId, newValue)
-            restartMedia(groupId, false, true)
+        function onAudioIdChanged(groupId, oldId, newId) {
+            restartMedia(groupId, { audioChanged: true, oldAudioId: oldId, newAudioId: newId })
         }
     }
 
-    function restartMedia(groupId, videoChanged, audioChanged) {
+    function restartMedia(groupId, change) {
         for (var i = 0; i < groupModel.count; ++i) {
             var data = groupModel.get(i)
-            if (data.groupId === groupId) {
-                var delegateItem = grid.itemAtIndex(i)
-                if (!delegateItem) return
+            if (data.groupId !== groupId) continue
 
-                // 🔸 stop old video
-                if (videoChanged && delegateItem.mediaViewRef.videoSource) {
+            var delegateItem = grid.itemAtIndex(i)
+            if (!delegateItem) return
+
+            // 현재 재생 여부 스냅샷
+            var wasVideoPlaying = !!delegateItem.mediaViewRef.videoSource || delegateItem.playButton.playing
+            var wasAudioPlaying = !!delegateItem.mediaViewRef.audioRenderer || delegateItem.playButton.playing
+
+            // 1) 비디오 변경 처리
+            if (change.videoChanged) {
+                // (1) old 닫기
+                if (change.oldVideoId && change.oldVideoId !== "NULL")
+                    QmlRoomClient.closeConsumer(change.oldVideoId)
+
+                if (delegateItem.mediaViewRef.videoSource) {
                     delegateItem.mediaViewRef.videoSource.destroy()
                     delegateItem.mediaViewRef.videoSource = null
-                    QmlRoomClient.closeConsumer(data.video_id)
                 }
 
-                // 🔸 stop old audio
-                if (audioChanged && delegateItem.mediaViewRef.audioRenderer) {
+                // (2) 이전에 재생 중이었다면 새로 시작
+                if (wasVideoPlaying && change.newVideoId && change.newVideoId !== "NULL") {
+                    QmlRoomClient.consumeVideo(change.newVideoId)
+                    // 버튼 상태 유지
+                    delegateItem.playButton.playing = true
+                } else {
+                    // 이전에 안 보고 있었다면 굳이 시작하지 않음
+                    delegateItem.playButton.playing = false
+                }
+            }
+
+            // 2) 오디오 변경 처리
+            if (change.audioChanged) {
+                if (change.oldAudioId && change.oldAudioId !== "NULL")
+                    QmlRoomClient.closeConsumer(change.oldAudioId)
+
+                if (delegateItem.mediaViewRef.audioRenderer) {
                     delegateItem.mediaViewRef.audioRenderer.destroy()
                     delegateItem.mediaViewRef.audioRenderer = null
-                    QmlRoomClient.closeConsumer(data.audio_id)
                 }
 
-                // 🔸 start new ones
-                if (videoChanged && data.video_id && data.video_id !== "NULL") {
-                    console.log("consume new video", data.video_id)
-                    QmlRoomClient.consumeVideo(data.video_id)
+                if (wasAudioPlaying && change.newAudioId && change.newAudioId !== "NULL") {
+                    QmlRoomClient.consumeAudio(change.newAudioId)
+                    delegateItem.playButton.playing = true
+                } else {
+                    // 비디오와 묶여있다면 여기서 별도 off로 만들지 말고,
+                    // 비디오 쪽 로직과 충돌 없게 조건적으로만 변경
                 }
-
-                if (audioChanged && data.audio_id && data.audio_id !== "NULL") {
-                    console.log("consume new audio", data.audio_id)
-                    QmlRoomClient.consumeAudio(data.audio_id)
-                }
-                break
             }
+
+            // 전체보기 유지 처리 (onConsumed에서 자동 붙지만, UX 보정)
+            if (delegateItem.isFullView) {
+                // 새 트랙 attach는 onConsumed에서 처리되므로 여기선 표시만 보정
+                enlargedVideo.visible = wasVideoPlaying // 이전에 보던 상태를 유지하는 느낌
+            }
+            break
         }
     }
+
 }

@@ -149,7 +149,7 @@ void WinRtTrackSource::CaptureThread() {
         // 💡 디버그 모드에서만 미리보기 및 로그 출력
         static WinRTCapture::PixelFormat lastFmt = WinRTCapture::PixelFormat::Unknown;
         if (fmt != lastFmt) {
-            LOGI("WinRtTrackSource", "Pixel format changed: %d", static_cast<int>(fmt));
+            LOGI("WinRtTrackSource", "Pixel format changed: %d" << static_cast<int>(fmt));
             lastFmt = fmt;
         }
 

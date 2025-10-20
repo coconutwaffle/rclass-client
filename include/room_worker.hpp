@@ -139,7 +139,7 @@ Q_SIGNALS:
     void attendanceUpdated(QJsonObject result);
 private:
     std::unique_ptr<RoomClient> core_{nullptr};
-    std::unique_ptr<LocalTrackManager> local_{nullptr}; // 선택
+    LocalTrackManager* local_ = nullptr;
     std::shared_ptr<EyesDetector> idect_{nullptr};
     QString roomId_, userId_, baseUrl_;
 

@@ -9,6 +9,11 @@
 #include <pc/video_track_source.h>
 #include <rtc_base/ref_counted_object.h>
 
+#include "api/create_peerconnection_factory.h"
+#include "modules/audio_device/include/audio_device.h"
+#include "rtc_base/thread.h"
+#include "rtc_base/logging.h"
+
 // WebRTC Media
 #include <media/base/video_broadcaster.h>
 
@@ -19,7 +24,7 @@
 #include "opencv_track_source.hpp"
 #include "winrt_track_source.hpp"
 #include "OpenCvCameraList.hpp"
-
+#include "NoSpeakerADM.hpp"
 #include <Windows.h>
 
 namespace { // anonymous namespace for helper
@@ -30,39 +35,98 @@ namespace { // anonymous namespace for helper
         WideCharToMultiByte(CP_UTF8, 0, &wstr[0], (int)wstr.size(), &strTo[0], size_needed, NULL, NULL);
         return strTo;
     }
+    LocalTrackManager* g_instance = nullptr;
+}
+LocalTrackManager& LocalTrackManager::Instance(std::shared_ptr<EyesDetector> idect) {
+    if (!g_instance)
+    {
+      LOGI("LocalTrackManager", "::Instance called");
+        g_instance = new LocalTrackManager(idect);
+    }
+    return *g_instance;
+}
+
+void LocalTrackManager::DestroyInstance() {
+    if (g_instance) {
+        delete g_instance;
+        g_instance = nullptr;
+        LOGI("LocalTrackManager", "Instance destroyed successfully");
+    } else {
+        LOGE("LocalTrackManager", "DestroyInstance() called but instance was already null");
+    }
 }
 
 // 생성자
-LocalTrackManager::LocalTrackManager(std::shared_ptr<EyesDetector> idect) : idect_(idect)
-{
-  network_thread = rtc::Thread::CreateWithSocketServer();
-  worker_thread = rtc::Thread::Create();
+LocalTrackManager::LocalTrackManager(std::shared_ptr<EyesDetector> idect)
+    : idect_(std::move(idect)) {
+  LOGI("LocalTrackManager", "Created instance at " << this);
+
+  network_thread   = rtc::Thread::CreateWithSocketServer();
+  worker_thread    = rtc::Thread::Create();
   signaling_thread = rtc::Thread::Create();
+
+  network_thread->SetName("webrtc_network", nullptr);
+  worker_thread->SetName("webrtc_worker", nullptr);
+  signaling_thread->SetName("webrtc_signaling", nullptr);
 
   network_thread->Start();
   worker_thread->Start();
   signaling_thread->Start();
 
   task_queue_factory = webrtc::CreateDefaultTaskQueueFactory();
-  adm = webrtc::AudioDeviceModule::Create(webrtc::AudioDeviceModule::kPlatformDefaultAudio,
-                                          task_queue_factory.get());
+
+  // 1) ADM: worker thread에서 동기 생성/초기화
+  worker_thread->BlockingCall([this] {
+    rtc::scoped_refptr<webrtc::AudioDeviceModule> base =
+        webrtc::AudioDeviceModule::Create(
+            webrtc::AudioDeviceModule::kPlatformDefaultAudio,
+            task_queue_factory.get());
+    if (!base) {
+      LOGE("ADM", "AudioDeviceModule::Create() returned nullptr");
+      return;
+    }
+    if (base->Init() != 0) {
+      LOGE("ADM", "Failed to init AudioDeviceModule");
+      return;
+    }
+    bool stereo_avail = false;
+    if (base->StereoRecordingIsAvailable(&stereo_avail) == 0 && stereo_avail) {
+      base->SetStereoRecording(true);
+    }
+
+    // 스피커 필요 없으면 래핑, 실패 시 base 사용
+    adm = webrtc::CreateNoSpeakerADM(base);
+    if (!adm) adm = base;
+  });
+
   if (!adm) {
-    LOGE("LocalTrackManager", "Failed to create AudioDeviceModule");
-  } else {
-    adm->Init();
+    LOGE("LocalTrackManager", "ADM is null after init");
+    return;
   }
-  factory = webrtc::CreatePeerConnectionFactory(
-      network_thread.get(), worker_thread.get(), signaling_thread.get(),
-      adm,
-      webrtc::CreateBuiltinAudioEncoderFactory(),
-      webrtc::CreateBuiltinAudioDecoderFactory(),
-      webrtc::CreateBuiltinVideoEncoderFactory(),
-      webrtc::CreateBuiltinVideoDecoderFactory(),
-      nullptr /* audio_mixer */,
-      nullptr /* audio_processing */);
-  if (!factory)
-  {
-    LOGE("LocalTrackManager", "Failed to create PeerConnectionFactory");
+
+  // 2) PeerConnectionFactory: signaling thread에서 동기 생성
+  signaling_thread->BlockingCall([this] {
+    factory = webrtc::CreatePeerConnectionFactory(
+        network_thread.get(),
+        worker_thread.get(),
+        signaling_thread.get(),
+        adm,
+        webrtc::CreateBuiltinAudioEncoderFactory(),
+        webrtc::CreateBuiltinAudioDecoderFactory(),
+        webrtc::CreateBuiltinVideoEncoderFactory(),
+        webrtc::CreateBuiltinVideoDecoderFactory(),
+        /*audio_mixer=*/nullptr,
+        /*audio_processing=*/nullptr);
+
+    if (!factory) {
+      LOGE("LocalTrackManager", "Failed to create PeerConnectionFactory");
+    }
+  });
+
+  if (!factory) {
+    LOGE("LocalTrackManager", "PeerConnectionFactory is null after init");
+  } else {
+    LOGI("LocalTrackManager", "PeerConnectionFactory created successfully");
   }
 }
 
@@ -246,24 +310,31 @@ std::vector<DeviceInfo> LocalTrackManager::ListOpenCvVideoDevices() {
 }
 
 
-LocalTrackManager::~LocalTrackManager()
-{
-  if (signaling_thread)
-  {
-    signaling_thread->Stop();
-    signaling_thread.reset();
+LocalTrackManager::~LocalTrackManager() {
+  LOGI("LocalTrackManager", "Destroying instance " << this);
+
+  // 1. worker에서 adm만 null로
+  if (worker_thread) {
+    worker_thread->BlockingCall([this] {
+      if (adm) {
+        LOGI("LocalTrackManager", "Releasing ADM safely (no Terminate)");
+        adm = nullptr;
+      }
+    });
   }
 
-  if (worker_thread)
-  {
-    worker_thread->Stop();
-    worker_thread.reset();
+  // 2. signaling에서 factory 해제 (제일 마지막)
+  if (signaling_thread) {
+    signaling_thread->BlockingCall([this] {
+      factory = nullptr;
+    });
   }
 
-  if (network_thread)
-  {
-    network_thread->Stop();
-    network_thread.reset();
-  }
-  factory = nullptr;
+  task_queue_factory = nullptr;
+
+  if (signaling_thread) { signaling_thread->Stop(); signaling_thread.reset(); }
+  if (worker_thread)    { worker_thread->Stop();    worker_thread.reset(); }
+  if (network_thread)   { network_thread->Stop();   network_thread.reset(); }
+
+  LOGI("LocalTrackManager", "Destroyed successfully");
 }

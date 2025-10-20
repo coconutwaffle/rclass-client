@@ -37,9 +37,11 @@ public:
         kWindow,
     };
 
+    static LocalTrackManager& Instance(std::shared_ptr<EyesDetector> idect = nullptr);
+    static void DestroyInstance();
 
-    LocalTrackManager(std::shared_ptr<EyesDetector> idect);
-    ~LocalTrackManager();
+    rtc::scoped_refptr<webrtc::PeerConnectionFactoryInterface> GetFactory() const { return factory; }
+    rtc::scoped_refptr<webrtc::AudioDeviceModule> GetAdm() const { return adm; }
 
     // Device lists
     std::vector<DeviceInfo> ListOpenCvVideoDevices();
@@ -53,6 +55,11 @@ public:
     rtc::scoped_refptr<webrtc::VideoTrackInterface> GetVideoTrack(VideoTrackType type, int index);
 
 private:
+    LocalTrackManager(std::shared_ptr<EyesDetector> idect);
+    LocalTrackManager(const LocalTrackManager&) = delete;
+    ~LocalTrackManager();
+    LocalTrackManager& operator=(const LocalTrackManager&) = delete;
+
     rtc::scoped_refptr<webrtc::VideoTrackSource> CreateVideoSource(VideoTrackType type, int index);
     
     std::vector<std::string> ListAudioDevices();

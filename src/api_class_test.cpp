@@ -410,13 +410,21 @@ int main(int argc, char* argv[])
     test_raw_frame();
     EyesDetector::Settings settings;
     auto detector = std::make_shared<EyesDetector>(settings);
-    LocalTrackManager tm{detector};
+    LocalTrackManager &tm = LocalTrackManager::Instance();
     // tm.test_cv();
     // tm.test_cv_camera();
-    auto onClose = [](sio::client::close_reason reason)
+    auto onClose = [](CloseReason reason)
     {
-        std::cout << "[INFO] socket closed. reason = " << reason << std::endl;
-        // reason 값은 enum, 예: close_reason_normal, close_reason_drop 등
+        using CR = CloseReason;
+        std::string reasonStr;
+        switch (reason)
+        {
+            case CR::Normal:  reasonStr = "Normal"; break;
+            case CR::Drop:    reasonStr = "Drop"; break;
+            default:          reasonStr = "Unknown"; break;
+        }
+
+        std::cout << "[INFO] socket closed. reason = " << reasonStr << std::endl;
     };
 
     // 인자: <serverUrl> <roomId> <userId>

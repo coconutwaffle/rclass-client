@@ -1,6 +1,7 @@
 
 #pragma once
 #include <json.hpp>
+#include <sio_client.h>
 // ---- JSON <-> sio::message 변환 유틸 ----
 inline sio::message::ptr to_message(const nlohmann::json &j)
 {
