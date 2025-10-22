@@ -9,7 +9,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 include(CheckCXXCompilerFlag)
 
-add_compile_options(/utf-8 /w /EHsc /GR-)
+add_compile_options(/utf-8 /w /EHsc /GR)
 add_definitions(
   -DWIN32 -D_WINDOWS -DWIN32_LEAN_AND_MEAN -DNOMINMAX
   -D_UNICODE -DUNICODE
@@ -83,17 +83,13 @@ target_link_libraries(detect_eyse
 target_compile_definitions(requester PUBLIC BUILD_STATIC_LIB)
 
 # API import
-add_library(MyMediasoupAPI SHARED
+add_library(MyMediasoupAPI STATIC
     src/room_client.cpp
-    include/room_client.hpp
     src/LocalTrackManager.cpp
-    include/LocalTrackManager.hpp
     src/raw_frame.cpp
-    include/raw_frame.hpp
     src/capturer_track_source.cpp
     src/opencv_track_source.cpp
     src/winrt_track_source.cpp
-    include/winrt_track_source.hpp
     src/OpenCvCameraList.cpp
 )
 # --- WinRT Capture static lib ---
@@ -126,6 +122,7 @@ target_link_libraries(MyMediasoupAPI
     ${OPENCV}
     detect_eyse
     winrt_capture
+    requester
 )
 
 # --- 8) Executables ---

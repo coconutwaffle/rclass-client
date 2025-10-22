@@ -6,6 +6,9 @@
 #include <sstream>
 #include <atomic>
 #include <json.hpp>
+
+#include<LocalTrackManager.hpp>
+#include "socket_request.hpp"
 /******************************************************************************
  Mediasoup Transport Listeners
 ******************************************************************************/
@@ -106,7 +109,7 @@ RoomClient::RoomClient(const std::string& base_url,
         mediasoupclient::Initialize();
     }
     requester = std::make_unique<SioRequester>(base_url, connectTimeoutMs,
-        [this](sio::client::close_reason const& reason) {
+        [this](CloseReason const& reason) {
             try {
                 if (callbacks_.onClose) callbacks_.onClose(reason);
             } catch (...) {}

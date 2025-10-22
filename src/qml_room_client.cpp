@@ -12,7 +12,6 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
     thread_ = new MtaThread();
     worker_->moveToThread(thread_);
     connect(thread_, &QThread::finished, worker_, &QObject::deleteLater);
-    thread_->start();
 
     // Worker → QML 리레이
     connect(worker_, &RoomWorker::transportStateChanged, this, &QmlRoomClient::transportStateChanged);
@@ -178,7 +177,8 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
             Q_EMIT groupDeleted(groupId);
         });
 
-    bool ok;
+    thread_->start();
+
     QMetaObject::invokeMethod(
     worker_, "initialize", Qt::BlockingQueuedConnection,
     Q_RETURN_ARG(bool, ok)
