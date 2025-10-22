@@ -14,7 +14,7 @@
 
 #include <json.hpp>
 #include <export_api.hpp>
-
+#include <mediasoupclient.hpp>
 class EXPORT_API RoomClient
     : public mediasoupclient::SendTransport::Listener,
       public mediasoupclient::RecvTransport::Listener,
@@ -295,6 +295,7 @@ private:
     std::string currentRoomId;
     std::string currentUserId;
     std::atomic<bool> need_init{true};
+    mediasoupclient::PeerConnection::Options opts;
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RoomClient::ChatMessage, seq, msgId, msg, mode, from, send_to)

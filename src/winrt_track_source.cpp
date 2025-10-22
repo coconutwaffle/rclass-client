@@ -44,18 +44,20 @@ rtc::scoped_refptr<WinRtTrackSource> WinRtTrackSource::Create(
 WinRtTrackSource::WinRtTrackSource(std::unique_ptr<WinRTCapture> capturer)
     : webrtc::VideoTrackSource(false), capturer_(std::move(capturer)), running_(true)
 {
+    LOGF("WinRtTrackSource", "[CTOR] Constructor called, this=%p", this);
     capture_thread_ = std::thread(&WinRtTrackSource::CaptureThread, this);
-    LOGI("WinRtTrackSource", "Consumer capture thread started");
+    LOGF("WinRtTrackSource", "[CTOR] Capture thread started, this=%p", this);
 }
 
 WinRtTrackSource::~WinRtTrackSource() {
+    LOGF("WinRtTrackSource", "[DTOR] Destructor called, this=%p", this);
     running_ = false;
     if (capture_thread_.joinable()) capture_thread_.join();
     if (capturer_) {
         capturer_->stopAsync();
         capturer_->release();
     }
-    LOGI("WinRtTrackSource", "Consumer thread stopped and capture released");
+    LOGF("WinRtTrackSource", "[DTOR] Destructor finished, this=%p", this);
 }
 
 void WinRtTrackSource::AddOrUpdateSink(
@@ -76,11 +78,8 @@ rtc::VideoSourceInterface<webrtc::VideoFrame>* WinRtTrackSource::source() {
 }
 
 void WinRtTrackSource::CaptureThread() {
+    LOGF("WinRtTrackSource", "[THREAD] CaptureThread started, this=%p", this);
     cv::Mat frame;
-
-#ifdef _DEBUG
-    cv::namedWindow("WinRT Local Preview", cv::WINDOW_AUTOSIZE);
-#endif
 
     while (running_) {
         if (!capturer_ || !capturer_->getLatestFrame(frame) || frame.empty()) {
@@ -143,32 +142,7 @@ void WinRtTrackSource::CaptureThread() {
             .set_timestamp_us(rtc::TimeMicros())
             .build();
 
-        broadcaster_.OnFrame(video_frame);
-
-#ifdef _DEBUG
-        // 💡 디버그 모드에서만 미리보기 및 로그 출력
-        static WinRTCapture::PixelFormat lastFmt = WinRTCapture::PixelFormat::Unknown;
-        if (fmt != lastFmt) {
-            LOGI("WinRtTrackSource", "Pixel format changed: %d" << static_cast<int>(fmt));
-            lastFmt = fmt;
-        }
-
-        cv::Mat bgr;
-        if (fmt == WinRTCapture::PixelFormat::NV12)
-            cv::cvtColor(frame, bgr, cv::COLOR_YUV2BGR_NV12);
-        else
-            cv::cvtColor(frame, bgr, cv::COLOR_BGRA2BGR);
-
-        cv::imshow("WinRT Local Preview", bgr);
-
-        if (cv::waitKey(1) == 27) {
-            running_ = false;
-            break;
-        }
-#endif
+            broadcaster_.OnFrame(video_frame);
     }
-
-#ifdef _DEBUG
-    cv::destroyWindow("WinRT Local Preview");
-#endif
+    LOGF("WinRtTrackSource", "[THREAD] CaptureThread finished, this=%p", this);
 }

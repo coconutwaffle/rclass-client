@@ -5,25 +5,26 @@
 #include "qml_room_client.hpp"
 #include "video_track_renderer.hpp"
 #include "audio_track_renderer.hpp"
+#include "log.hpp"
 
 Q_IMPORT_PLUGIN(QWindowsMediaPlugin)
 Q_IMPORT_PLUGIN(QWindowsIntegrationPlugin)
 void myMessageHandler(QtMsgType type, const QMessageLogContext&, const QString &msg) {
     switch (type) {
         case QtDebugMsg:
-            std::cout << "[DEBUG] " << msg.toUtf8().constData() << std::endl;
+            LOGI("DEBUG",  msg.toUtf8().constData());
             break;
         case QtInfoMsg:
-            std::cout << "[INFO]  " << msg.toUtf8().constData() << std::endl;
+            LOGI("INFO",  msg.toUtf8().constData());
             break;
         case QtWarningMsg:
-            std::cout << "[WARN]  " << msg.toUtf8().constData() << std::endl;
+            LOGI("WARN",  msg.toUtf8().constData());
             break;
         case QtCriticalMsg:
-            std::cerr << "[ERROR] " << msg.toUtf8().constData() << std::endl;
+            LOGI("CRITICAL",  msg.toUtf8().constData());
             break;
         case QtFatalMsg:
-            std::cerr << "[FATAL] " << msg.toUtf8().constData() << std::endl;
+            LOGI("FATAL",  msg.toUtf8().constData());
             abort();
     }
 }

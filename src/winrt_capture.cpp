@@ -56,12 +56,11 @@ struct WinRTCapture::Impl : std::enable_shared_from_this<WinRTCapture::Impl> {
     // Capture pipeline
     wgc::Direct3D11CaptureFramePool framePool{ nullptr };
     wgc::GraphicsCaptureSession     session{ nullptr };
-
-    // Size
-    int width_{}, height_{};
+    std::atomic<bool> running{false};
 
     // Staging texture for CPU readback
     com_ptr<ID3D11Texture2D> staging;
+    std::mutex stagingMutex;
 
     // GPU 관련 메서드
     GPUManager gpuManager;
@@ -69,9 +68,14 @@ struct WinRTCapture::Impl : std::enable_shared_from_this<WinRTCapture::Impl> {
     std::function<void(const cv::Mat&)> onFrameMat;
     std::function<void(winrt::com_ptr<ID3D11Texture2D>)> onFrameTex;
 
+    // Size Frame
+    std::mutex sizeLock;
+    int width_{}, height_{};
+    std::atomic<bool> needRecreate{ false };
     cv::Mat latestFrame;
     std::mutex frameMutex;
     std::atomic<bool> hasNewFrame{ false };
+    std::atomic<uint64_t> frameCounter{0};
     winrt::event_token frameArrivedToken{};
     PixelFormat pixelFormat = PixelFormat::Unknown;
 
@@ -85,7 +89,7 @@ struct WinRTCapture::Impl : std::enable_shared_from_this<WinRTCapture::Impl> {
     com_ptr<ID3D11Texture2D> getTextureFromFrame(wgc::Direct3D11CaptureFrame const& frame);
     bool copyTextureToMat(ID3D11Texture2D* srcTex, cv::Mat& mat);
 
-    void recreateFramePoolIfNeeded(wgc::Direct3D11CaptureFrame const& frame);
+    void recreateFramePoolIfNeeded();
     bool ensureStaging(ID3D11Texture2D* srcTex);
 };
 
@@ -265,10 +269,19 @@ bool WinRTCapture::Impl::createCaptureSession() {
         frameArrivedToken = framePool.FrameArrived([weakSelf](auto&, auto&) {
             if (auto self = weakSelf.lock()) {
                 try {
+                    if (!self->running.load(std::memory_order_relaxed)) return;
                     auto frame = self->framePool.TryGetNextFrame();
                     if (!frame) return;
-
-                    self->recreateFramePoolIfNeeded(frame);
+                    auto sz = frame.ContentSize();
+                    {
+                        std::lock_guard<std::mutex> lk(self->sizeLock);
+                        if (sz.Width != self->width_ || sz.Height != self->height_) {
+                            self->width_ = sz.Width;
+                            self->height_ = sz.Height;
+                            self->needRecreate.store(true);
+                        }
+                    }
+                    //self->recreateFramePoolIfNeeded(frame);
                     auto tex = self->getTextureFromFrame(frame);
                     if (!tex) return;
 
@@ -277,10 +290,12 @@ bool WinRTCapture::Impl::createCaptureSession() {
                         std::lock_guard<std::mutex> lock(self->frameMutex);
                         self->latestFrame = std::move(mat);
                         self->hasNewFrame = true;
+                        self->frameCounter.fetch_add(1, std::memory_order_relaxed);
                     }
                 } catch (const winrt::hresult_error& e) {
                     std::cerr << "[FrameArrived] "
                               << winrt::to_string(e.message()) << std::endl;
+                    self->running.store(false);
                 }
             }
         });
@@ -311,7 +326,7 @@ bool WinRTCapture::initialize() {
     }
 
     // 별도 스레드에서 캡처 수행
-    
+    impl_->running.store(true);
     captureThread_  = std::thread([this]() {
         // ⚙️ WinRT COM 초기화
         winrt::init_apartment(winrt::apartment_type::multi_threaded);
@@ -367,8 +382,28 @@ bool WinRTCapture::initialize() {
 
             // WinRT의 FrameArrived 이벤트는 내부 스레드풀에서 처리됨.
             // 여기서는 단순 대기 루프 유지
-            while (impl_->session) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            auto lastFrameTime = std::chrono::steady_clock::now();
+            uint64_t lastSeen = 0;
+            while (impl_->running.load(std::memory_order_relaxed)) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(16));
+                impl_->recreateFramePoolIfNeeded();
+
+                auto nowCnt = impl_->frameCounter.load(std::memory_order_relaxed);
+                if (nowCnt != lastSeen) {
+                    lastSeen = nowCnt;
+                    lastFrameTime = std::chrono::steady_clock::now();
+                } else {
+                    auto now = std::chrono::steady_clock::now();
+                    auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        now - lastFrameTime
+                    ).count();
+
+                    if (elapsed > 1000) {
+                        impl_->needRecreate.store(true);
+                        impl_->recreateFramePoolIfNeeded();
+                        lastFrameTime = std::chrono::steady_clock::now();
+                    }
+                }
             }
         }
         catch (const winrt::hresult_error& e) {
@@ -380,25 +415,33 @@ bool WinRTCapture::initialize() {
         }
 
         std::cout << "[INFO] Capture thread exited.\n";
+        impl_->running.store(false);
     });
-
     return true;
 }
 
 
-void WinRTCapture::Impl::recreateFramePoolIfNeeded(wgc::Direct3D11CaptureFrame const& frame) {
-    auto sz = frame.ContentSize();
-    if (sz.Width != width_ || sz.Height != height_) {
+void WinRTCapture::Impl::recreateFramePoolIfNeeded() {
+    if (!framePool) return;
+    if (this->needRecreate.exchange(false)) {
         try {
-            width_ = sz.Width;
-            height_ = sz.Height;
+            int w, h;
+            {
+                std::lock_guard<std::mutex> lk(sizeLock);
+                w = width_;
+                h = height_;
+            }
+            winrt::Windows::Graphics::SizeInt32 sz{w, h};
             framePool.Recreate(
                 winrtDevice,
                 wg::DirectX::DirectXPixelFormat::B8G8R8A8UIntNormalized,
                 2,
                 sz
             );
-            staging = nullptr;
+            {
+                std::lock_guard<std::mutex> sLock(stagingMutex);
+                staging = nullptr;
+            }
         }
         catch (winrt::hresult_error const& e) {
             std::cerr << "Failed to recreate frame pool: " << winrt::to_string(e.message()) << std::endl;
@@ -407,15 +450,19 @@ void WinRTCapture::Impl::recreateFramePoolIfNeeded(wgc::Direct3D11CaptureFrame c
 }
 
 bool WinRTCapture::Impl::ensureStaging(ID3D11Texture2D* srcTex) {
+    if (!d3dDevice) return false;
     D3D11_TEXTURE2D_DESC desc{};
     srcTex->GetDesc(&desc);
-    if (staging) {
-        D3D11_TEXTURE2D_DESC cur{};
-        staging->GetDesc(&cur);
-        if (cur.Width == desc.Width && cur.Height == desc.Height && cur.Format == desc.Format) {
-            return true;
+    {
+        std::lock_guard<std::mutex> sLock(stagingMutex);
+        if (staging) {
+            D3D11_TEXTURE2D_DESC cur{};
+            staging->GetDesc(&cur);
+            if (cur.Width == desc.Width && cur.Height == desc.Height && cur.Format == desc.Format) {
+                return true;
+            }
+            staging = nullptr;
         }
-        staging = nullptr;
     }
     D3D11_TEXTURE2D_DESC sdesc = desc;
     sdesc.Usage = D3D11_USAGE_STAGING;
@@ -462,7 +509,25 @@ bool WinRTCapture::Impl::copyTextureToMat(ID3D11Texture2D* srcTex, cv::Mat& mat)
         else
             pixelFormat = PixelFormat::Unknown;
         
-        d3dContext->CopyResource(staging.get(), srcTex);
+        int w, h;
+        {
+            std::lock_guard<std::mutex> lk(sizeLock);
+            w = width_;
+            h = height_;
+        }
+
+        UINT copyWidth  = std::min<UINT>(w, desc.Width);
+        UINT copyHeight = std::min<UINT>(h, desc.Height);
+
+        D3D11_BOX box{};
+        box.left = 0;
+        box.top = 0;
+        box.front = 0;
+        box.right = copyWidth;
+        box.bottom = copyHeight;
+        box.back = 1;
+
+        d3dContext->CopySubresourceRegion(staging.get(), 0, 0, 0, 0, srcTex, 0, &box);
         D3D11_MAPPED_SUBRESOURCE mapped{};
         if (FAILED(d3dContext->Map(staging.get(), 0, D3D11_MAP_READ, 0, &mapped))) {
             return false;
@@ -474,7 +539,7 @@ bool WinRTCapture::Impl::copyTextureToMat(ID3D11Texture2D* srcTex, cv::Mat& mat)
             ~D3DMapGuard() { context->Unmap(resource, 0); }
         } guard{ d3dContext.get(), staging.get() };
 
-        cv::Mat bgra(desc.Height, desc.Width, CV_8UC4, mapped.pData, mapped.RowPitch);
+        cv::Mat bgra(copyHeight, copyWidth, CV_8UC4, mapped.pData, mapped.RowPitch);
         bgra.copyTo(mat);
 
         return true;
@@ -508,16 +573,14 @@ void WinRTCapture::stopAsync() {
     std::cout << "[INFO] Stopping capture..." << std::endl;
 
     try {
+        impl_->running.store(false);
         impl_->hasNewFrame = false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
         // ✅ 먼저 이벤트 핸들러 제거 (토큰 유효 시)
-        if (impl_->framePool && impl_->frameArrivedToken.value) {
-            impl_->framePool.FrameArrived(impl_->frameArrivedToken); // remove handler
-            impl_->frameArrivedToken.value = 0;
-        }
-
-        // ✅ framePool → session 순으로 닫기 (경쟁 조건 방지)
         if (impl_->framePool) {
+            impl_->framePool.FrameArrived(impl_->frameArrivedToken); // remove handler
+            impl_->frameArrivedToken = {};
             impl_->framePool.Close();
             impl_->framePool = nullptr;
         }
@@ -551,11 +614,10 @@ void WinRTCapture::stopAsync() {
 
 bool WinRTCapture::getLatestFrame(cv::Mat& outFrame) {
     if (!impl_) return false;
-
     std::lock_guard<std::mutex> lock(impl_->frameMutex);
 
     // ✅ 락 안에서 최신 여부와 비어있음 동시 체크
-    if (!impl_->hasNewFrame || impl_->latestFrame.empty())
+    if (impl_->latestFrame.empty())
         return false;
 
     impl_->latestFrame.copyTo(outFrame);

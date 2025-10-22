@@ -179,6 +179,7 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
 
     thread_->start();
 
+    bool ok;
     QMetaObject::invokeMethod(
     worker_, "initialize", Qt::BlockingQueuedConnection,
     Q_RETURN_ARG(bool, ok)
@@ -350,7 +351,8 @@ void QmlRoomClient::startGroupPublishing(const int videoIndex, const int type, i
 
 }
 void QmlRoomClient::stopGroupPublishing(const int groupId){
-        QMetaObject::invokeMethod(worker_, "stopPublishing", 
+    LOGF("QmlRoomClient", "[DELETE] stopGroupPublishing called for groupId: %d", groupId);
+    QMetaObject::invokeMethod(worker_, "stopPublishing", 
         Qt::QueuedConnection,
                               Q_ARG(int, groupId));
 }

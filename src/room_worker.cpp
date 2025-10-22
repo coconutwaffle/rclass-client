@@ -280,13 +280,13 @@ void RoomWorker::consumeVideo(QString producerId, QString kind, int timeoutMs)
     LOGI("room_worker", "consumeVideo(" <<producerId.toStdString()<<", "<<kind.toStdString()<< ") called");
     try
     {
-        for (const auto& [groupId, info] : localGroups) {
-            if(producerId == info.videoProducerId)
-            {
-                Q_EMIT remoteVideoTrackReady(producerId, static_cast<void*>(info.videoTrack.get()));
-                return;
-            }
-        }
+        // for (const auto& [groupId, info] : localGroups) {
+        //     if(producerId == info.videoProducerId)
+        //     {
+        //         Q_EMIT remoteVideoTrackReady(producerId, static_cast<void*>(info.videoTrack.get()));
+        //         return;
+        //     }
+        // }
         auto consumer = core_->consume(producerId.toStdString(), kind.toStdString(), timeoutMs);
         if (consumer) {
             auto track = consumer->GetTrack();

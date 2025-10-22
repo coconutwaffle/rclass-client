@@ -23,13 +23,25 @@ Item {
         property var focusedDelegate: null   // 현재 확대된 delegate 참조
 
         function focusDelegate(delegateItem) {
+            var found = false
             for (var i = 0; i < grid.count; i++) {
                 var item = grid.itemAtIndex(i)
                 if (!item) continue
-                item.isFullView = (item === delegateItem)
+                if(found) item.isFullView = false
+                else {
+                    found = (item === delegateItem)
+                    item.isFullView = found
+                }
             }
-            groupRoot.hasFullView = (delegateItem !== null)
-            focusedDelegate = delegateItem
+
+            if(found)
+            {
+                groupRoot.hasFullView = true
+                focusedDelegate = delegateItem
+            } else {
+                groupRoot.hasFullView = false
+                focusedDelegate = null
+            }
         }
 
         function togglePlay() {
@@ -91,9 +103,13 @@ Item {
                         if (mediaView.videoId && trackPtrMap[mediaView.videoId] !== undefined) {
                             eventLinter.fullRenderer.attachTrackFromPointer(trackPtrMap[mediaView.videoId])
                             enlargedVideo.visible = true
+                        } else {
+                            enlargedVideo.visible = false
                         }
                     } else {
-                        eventLinter.fullRenderer.detachTrack()
+                        if (eventLinter.fullRenderer) {
+                            eventLinter.fullRenderer.detachTrack()
+                        }
                         enlargedVideo.visible = false
                     }
                 }
@@ -107,15 +123,23 @@ Item {
 
                     onClicked: {
                         if (!playing) {
+                            var started = false
                             if (model.video_id && model.video_id !== "NULL") {
                                 QmlRoomClient.consumeVideo(model.video_id)
-                                playing = true
+                                started = true
                             }
                             if (model.audio_id && model.audio_id !== "NULL") {
                                 QmlRoomClient.consumeAudio(model.audio_id)
+                                started = true
+                            }
+                            if (started) {
                                 playing = true
                             }
                         } else {
+                            if (delegateItem.isFullView) {
+                                eventLinter.focusDelegate(null)
+                            }
+
                             if (model.video_id && model.video_id !== "NULL") {
                                 QmlRoomClient.closeConsumer(model.video_id)
                                 if (mediaView.videoSource) {
@@ -161,6 +185,8 @@ Item {
                         console.log("Stop publishing group:", gid)
                         if (groupModel) groupModel.removeById(gid)
                         QmlRoomClient.stopGroupPublishing(gid)
+                        
+                        console.log("GroupView.qml: [DELETE] stopGroupPublishing called. Waiting for onGroupDeleted signal.");
                     }
                 }
             }

@@ -24,7 +24,6 @@
 #include "opencv_track_source.hpp"
 #include "winrt_track_source.hpp"
 #include "OpenCvCameraList.hpp"
-#include "NoSpeakerADM.hpp"
 #include <Windows.h>
 
 namespace { // anonymous namespace for helper
@@ -94,9 +93,7 @@ LocalTrackManager::LocalTrackManager(std::shared_ptr<EyesDetector> idect)
       base->SetStereoRecording(true);
     }
 
-    // 스피커 필요 없으면 래핑, 실패 시 base 사용
-    adm = webrtc::CreateNoSpeakerADM(base);
-    if (!adm) adm = base;
+    adm = base;
   });
 
   if (!adm) {

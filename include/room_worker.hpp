@@ -6,7 +6,6 @@
 #include <memory>
 #include "room_client.hpp"        // 기존 RoomClient
 #include "LocalTrackManager.hpp"  // 로컬 트랙(선택)
-#include "video_track_renderer.hpp"
 #include <detect_eyes.hpp>
 
 namespace webrtc {
@@ -21,6 +20,7 @@ public:
         rtc::scoped_refptr<webrtc::MediaStreamTrackInterface> audioTrack;
         std::string videoProducerId;
         std::string audioProducerId;
+        LocalTrackManager::VideoTrackType video_type = LocalTrackManager::VideoTrackType::kWebRTC;
     };
     explicit RoomWorker(const QString& baseUrl, QObject* parent=nullptr);
 public Q_SLOTS:

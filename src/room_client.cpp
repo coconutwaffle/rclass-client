@@ -267,7 +267,12 @@ void RoomClient::join(const std::string& roomId, const std::string& userId,  boo
 
     json rtpCapabilities = joinResp["rtpCapabilities"];
     device = std::make_unique<Device>();
-    device->Load(rtpCapabilities);
+    opts.config.sdp_semantics = webrtc::SdpSemantics::kUnifiedPlan;
+    webrtc::PeerConnectionInterface::IceServer server;
+    server.uri = "stun:stun.l.google.com:19302";
+    opts.config.servers.push_back(server);
+    opts.factory = LocalTrackManager::Instance().GetFactory().get();
+    device->Load(rtpCapabilities, &opts); //TODO turn serber setting;
 
     requester->request("store_rtp_capabilities",
         json{{"rtpCapabilities", device->GetRtpCapabilities()}}, timeoutMs).get();
@@ -489,7 +494,8 @@ void RoomClient::createTransports(int timeoutMs) {
                 params.at("iceParameters"),
                 params.at("iceCandidates"),
                 params.at("dtlsParameters"),
-                params.at("sctpParameters")
+                params.at("sctpParameters"),
+                &opts
             )
         );
     }
@@ -503,7 +509,8 @@ void RoomClient::createTransports(int timeoutMs) {
                 params.at("iceParameters"),
                 params.at("iceCandidates"),
                 params.at("dtlsParameters"),
-                params.at("sctpParameters")
+                params.at("sctpParameters"),
+                &opts
             )
         );
     }
