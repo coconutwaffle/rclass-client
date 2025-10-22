@@ -116,7 +116,6 @@ QmlRoomClient::QmlRoomClient(QObject* parent) : QObject(parent) {
         Q_EMIT userIdChanged();
     });
     connect(worker_, &RoomWorker::attendanceChecked, this, [this](const QJsonObject& res){
-        setLastError(QString());
         setAttendanceResult(res);
     });
     connect(worker_, &RoomWorker::myAttendanceGot, this, [this](const QJsonObject& res){

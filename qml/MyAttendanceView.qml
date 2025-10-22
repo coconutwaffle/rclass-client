@@ -5,6 +5,9 @@ import Coconut
 
 Item {
     id: root
+    property int preferredWidth: 1280
+    property int preferredHeight: 720
+    property string title: "수업 목록"
     anchors.fill: parent
     property var myAttendanceResult: ({})
     property bool loading: false

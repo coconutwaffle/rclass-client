@@ -559,15 +559,6 @@ void RoomClient::logComplete(const json& log, int timeoutMs)
     json j = {{"log", log}};
     LOGI("roomclient", j.dump());
     json res = requester->request("log_complete", j, timeoutMs).get();
-    if(res.contains("full_log"))
-    {
-        LOGI("logComplete", "full_log: " << res.at("full_log").dump());
-    }
-    else
-    {
-        LOGE("logComplete", "full_log not found");
-    }
-
 }
 std::string RoomClient::lessonState(int timeoutMs)
 {

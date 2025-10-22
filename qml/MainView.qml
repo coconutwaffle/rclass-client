@@ -6,6 +6,7 @@ import Coconut
 Rectangle {
     property int preferredWidth: 1280
     property int preferredHeight: 720
+    property string title: "수업 화면"
 
     width: preferredWidth
     height: preferredHeight
@@ -19,23 +20,21 @@ Rectangle {
             id: leftPane
             SplitView.fillWidth: true
             SplitView.fillHeight: true
-            Item {
+            
+            GroupView {
+                id: groupViewer
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                GroupListModel { id: groupModel }
+                groupModel: GroupListModel { id: groupModel }
+            }
 
-                GroupView {
-                    id: groupViewer
-                    groupModel: groupModel
-                    anchors.fill: parent
-                }
-            }
             AttendanceView {
-                    id: attendanceView
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    attendanceResult: QmlRoomClient.attendanceResult
+                id: attendanceView
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                attendanceResult: QmlRoomClient.attendanceResult
             }
+            
             Connections {
                 target: QmlRoomClient
                 function onAttendanceResultChanged() {

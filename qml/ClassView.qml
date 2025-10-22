@@ -6,15 +6,18 @@ import Coconut
 
 Item {
     id: root
-    signal backToLogin()
+    property int preferredWidth: 1280
+    property int preferredHeight: 720
+    property string title: "수업 관리"
+
+    signal showRoomList(string classId, string className)
+
     Component.onCompleted: {
         console.log("ClassView loaded, requesting class list…")
         QmlRoomClient.clearError()
         QmlRoomClient.listClasses()
     }
-    AttendancePopup {
-        id: attendancePopup
-    }
+
     RowLayout {
         anchors.fill: parent
         anchors.margins: 10
@@ -28,10 +31,6 @@ Item {
 
             RowLayout {
                 Layout.fillWidth: true
-                Button {
-                    text: "← Login"
-                    onClicked: root.backToLogin()
-                }
                 TextField {
                     id: newClassName
                     placeholderText: "클래스 이름"
@@ -44,7 +43,7 @@ Item {
                     onClicked: {
                         QmlRoomClient.clearError()
                         QmlRoomClient.createClass(newClassName.text)
-                        newClassName.text = ""   // 입력창 초기화
+                        newClassName.text = ""
                     }
                 }
             }
@@ -68,29 +67,17 @@ Item {
                         Text { text: class_name; Layout.fillWidth: true }
                         Button {
                             text: "삭제"
-                            onClicked: {
-                                QmlRoomClient.clearError()
-                                console.log("Deleting class:", class_id)
-                                QmlRoomClient.deleteClass(class_id)
-                            }
+                            onClicked: QmlRoomClient.deleteClass(class_id)
                         }
                         Button {
                             text: "결과 보기"
-                            onClicked: {
-                                attendancePopup.classId = class_id
-                                attendancePopup.className = class_name
-                                attendancePopup.editable = true
-                                attendancePopup.open()
-                            }
+                            onClicked: root.showRoomList(class_id, class_name)
                         }
                     }
 
                     TapHandler {
-                        acceptedButtons: Qt.LeftButton
                         onTapped: {
                             classList.currentIndex = index
-                            QmlRoomClient.clearError()
-                            console.log("Selected class:", class_id)
                             QmlRoomClient.listClassTime(class_id)
                         }
                     }
@@ -112,62 +99,25 @@ Item {
             Layout.fillHeight: true
             spacing: 6
 
-            RowLayout {
-                Layout.fillWidth: true
-                Label {
-                    text: classList.currentIndex >= 0
-                          ? "ClassTime of " + QmlRoomClient.classModel.get(classList.currentIndex).class_name
-                          : "ClassTime (Select a Class)"
-                    font.bold: true
-                }
+            Label {
+                text: classList.currentIndex >= 0
+                      ? "ClassTime of " + QmlRoomClient.classModel.get(classList.currentIndex).class_name
+                      : "ClassTime (Select a Class)"
+                font.bold: true
             }
 
-            // 요일 / 시간 선택 영역
             RowLayout {
                 spacing: 6
-
-                ComboBox {
-                    id: startDay
-                    model: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]
-                    currentIndex: 0
-                }
-
-                ComboBox {
-                    id: startTime
-                    model: ["08:00","08:30","09:00","09:30","10:00","10:30",
-                            "11:00","11:30","12:00","12:30","13:00","13:30",
-                            "14:00","14:30","15:00","15:30","16:00","16:30",
-                            "17:00","17:30","18:00"]
-                    currentIndex: 2   // 기본 09:00
-                }
-
-                ComboBox {
-                    id: endDay
-                    model: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]
-                    currentIndex: 0
-                }
-
-                ComboBox {
-                    id: endTime
-                    model: ["09:00","09:30","10:00","10:30","11:00","11:30",
-                            "12:00","12:30","13:00","13:30","14:00","14:30",
-                            "15:00","15:30","16:00","16:30","17:00","17:30",
-                            "18:00","18:30","19:00"]
-                    currentIndex: 4   // 기본 11:00
-                }
-
+                ComboBox { id: startDay; model: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"] }
+                ComboBox { id: startTime; model: ["08:00","08:30","09:00","09:30","10:00","10:30","11:00","11:30","12:00","12:30","13:00","13:30","14:00","14:30","15:00","15:30","16:00","16:30","17:00","17:30","18:00"]; currentIndex: 2 }
+                ComboBox { id: endDay; model: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"] }
+                ComboBox { id: endTime; model: ["09:00","09:30","10:00","10:30","11:00","11:30","12:00","12:30","13:00","13:30","14:00","14:30","15:00","15:30","16:00","16:30","17:00","17:30","18:00","18:30","19:00"]; currentIndex: 4 }
                 Button {
                     text: "시간 추가"
                     enabled: classList.currentIndex >= 0
                     onClicked: {
                         const c = QmlRoomClient.classModel.get(classList.currentIndex)
-                        QmlRoomClient.clearError()
-                        QmlRoomClient.addClassTime(
-                            c.class_id,
-                            startDay.currentText, startTime.currentText,
-                            endDay.currentText, endTime.currentText,
-                            "Asia/Seoul", 10
-                        )
+                        QmlRoomClient.addClassTime(c.class_id, startDay.currentText, startTime.currentText, endDay.currentText, endTime.currentText, "Asia/Seoul", 10)
                     }
                 }
             }
@@ -177,34 +127,16 @@ Item {
                 Layout.fillHeight: true
                 model: QmlRoomClient.classTimeModel
                 clip: true
-
                 delegate: Rectangle {
-                    width: parent.width
-                    height: 40
-                    border.width: 1
-                    border.color: "#ccc"
-
+                    width: parent.width; height: 40; border.width: 1; border.color: "#ccc"
                     RowLayout {
                         anchors.fill: parent
-                        Text {
-                            text: "ID: " + lessonTimeId
-                            Layout.fillWidth: true
-                        }
-                        Text {
-                            text: start.weekday + " " + start.time
-                                + " ~ " + end.weekday + " " + end.time
-                        }
-                        Button {
-                            text: "삭제"
-                            onClicked: {
-                                QmlRoomClient.clearError()
-                                QmlRoomClient.deleteClassTime(lessonTimeId)
-                            }
-                        }
+                        Text { text: "ID: " + lessonTimeId; Layout.fillWidth: true }
+                        Text { text: start.weekday + " " + start.time + " ~ " + end.weekday + " " + end.time }
+                        Button { text: "삭제"; onClicked: QmlRoomClient.deleteClassTime(lessonTimeId) }
                     }
                 }
             }
-
         }
     }
 }

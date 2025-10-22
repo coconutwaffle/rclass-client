@@ -1,90 +1,82 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import Coconut
 
-Item {
+Frame {
     id: root
-    property alias currentView: viewLoader.item
+    background: Rectangle { color: "#f0f0f0" }
 
-    // 뷰 상태: "login", "main", "class", "attendance"
-    property string viewState: "login"
+    property int currentViewWidth: stackView.currentItem?.preferredWidth ?? 400
+    property int currentViewHeight: stackView.currentItem?.preferredHeight ?? 300
 
-    Loader {
-        id: viewLoader
+    ColumnLayout {
         anchors.fill: parent
-        sourceComponent: {
-            switch (root.viewState) {
-                case "login": return loginViewComponent
-                case "main": return mainViewComponent
-                case "class": return classViewComponent
-                case "attendance": return attendanceViewComponent
-                default: return loginViewComponent
+        Rectangle {
+            id: header
+            Layout.fillWidth: true; Layout.preferredHeight: 48; color: "#2d3748"
+            RowLayout {
+                anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
+                Button {
+                    id: backButton
+                    text: "‹ 뒤로"; visible: stackView.depth > 1; enabled: visible
+                    onClicked: stackView.pop()
+                }
+                Label {
+                    id: titleLabel
+                    Layout.fillWidth: true
+                    text: stackView.currentItem?.title || "로그인"
+                    color: "white"; font.bold: true; horizontalAlignment: Text.AlignHCenter
+                }
+                Item { Layout.preferredWidth: backButton.width; visible: backButton.visible }
+            }
+        }
+        StackView {
+            id: stackView
+            Layout.fillWidth: true; Layout.fillHeight: true
+            initialItem: loginViewComponent
+            focus: true
+            Keys.onEscapePressed: { if (stackView.depth > 1) stackView.pop() }
+            onCurrentItemChanged: {
+                if (stackView.currentItem) {
+                    root.currentViewWidth = stackView.currentItem.preferredWidth
+                    root.currentViewHeight = stackView.currentItem.preferredHeight
+                }
             }
         }
     }
 
-    // --- Login 화면 ---
-    Component {
-        id: loginViewComponent
-        LoginView {
-            onOpenClass: root.viewState = "class"
-            onOpenAttendance: root.viewState = "attendance"
-        }
-    }
+    Component { id: loginViewComponent; LoginView { onOpenClass: stackView.push(classViewComponent); onOpenAttendance: stackView.push(myAttendanceViewComponent) } }
+    Component { id: mainViewComponent; MainView { onLeaveRoom: { stackView.clear(); stackView.push(loginViewComponent) } } }
+    Component { id: myAttendanceViewComponent; MyAttendanceView {} }
 
-    // --- Main 화면 ---
-    Component {
-        id: mainViewComponent
-        MainView {
-            onLeaveRoom: root.viewState = "login"
-        }
-    }
-
-    // --- Class 관리 화면 ---
     Component {
         id: classViewComponent
         ClassView {
-            onBackToLogin: root.viewState = "login"
-        }
-    }
-
-    // --- 내 출결 보기 화면 ---
-    Component {
-        id: attendanceViewComponent
-        MyAttendanceView {
-            // 뒤로가기 (로그인 화면으로)
-            // 필요 시 ClassView로도 이동 가능
-            Rectangle {
-                anchors.top: parent.top
-                anchors.right: parent.right
-                anchors.margins: 12
-                width: 100
-                height: 40
-                color: "#2b6cb0"
-                radius: 6
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "뒤로가기"
-                    color: "white"
-                    font.bold: true
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: root.viewState = "login"
-                    cursorShape: Qt.PointingHandCursor
-                }
+            onShowRoomList: (classId, className) => {
+                stackView.push(roomListViewComponent, { "classId": classId, "className": className })
             }
         }
     }
+    Component {
+        id: roomListViewComponent
+        RoomListView {
+            onShowRoomAttendance: (roomId, start, end) => {
+                stackView.push(roomAttendanceViewComponent, { 
+                    "roomId": roomId, 
+                    "lessonStart": start,
+                    "lessonEnd": end
+                })
+            }
+        }
+    }
+    Component { id: roomAttendanceViewComponent; RoomAttendanceView {} }
 
-    // --- QmlRoomClient 상태에 따라 자동 전환 ---
     Connections {
         target: QmlRoomClient
         function onJoinedChanged() {
-            // 강제 방 참가 시 MainView로 전환
-            root.viewState = QmlRoomClient.joined ? "main" : "login"
+            if (QmlRoomClient.joined) { stackView.clear(); stackView.push(mainViewComponent) } 
+            else { stackView.clear(); stackView.push(loginViewComponent) }
         }
     }
 }

@@ -7,11 +7,16 @@ Rectangle {
     id: root
     property int preferredWidth: 400
     property int preferredHeight: 300
+    property string title: "로그인/수업참여"
 
     // 모드 전환: 0=로그인, 1=룸 가입
     property int mode: 0
     readonly property bool isLoginMode: mode === 0
     readonly property bool isJoinMode: mode === 1
+
+    // Workaround for sticky loggingIn/joining property on error
+    readonly property bool loginInProgress: QmlRoomClient.loggingIn && QmlRoomClient.lastError.length === 0
+    readonly property bool joinInProgress: QmlRoomClient.joining && QmlRoomClient.lastError.length === 0
 
     // 외부 신호
     signal openClass()
@@ -38,7 +43,7 @@ Rectangle {
             }
 
             TabButton { text: "로그인" }
-            TabButton { text: "룸 가입" }
+            TabButton { text: "수업 참여" }
         }
 
         // 본문
@@ -65,9 +70,9 @@ Rectangle {
 
                     TextField {
                         id: loginUserField
-                        placeholderText: "아이디 또는 이메일"
+                        placeholderText: "아이디"
                         Layout.fillWidth: true
-                        enabled: !QmlRoomClient.loggingIn
+                        enabled: !loginInProgress
                         visible: !QmlRoomClient.loggedIn
                         Keys.onReturnPressed: loginButton.clicked()
                         Keys.onEnterPressed: loginButton.clicked()
@@ -78,7 +83,7 @@ Rectangle {
                         placeholderText: "비밀번호"
                         Layout.fillWidth: true
                         echoMode: TextInput.Password
-                        enabled: !QmlRoomClient.loggingIn
+                        enabled: !loginInProgress
                         visible: !QmlRoomClient.loggedIn
                         Keys.onReturnPressed: loginButton.clicked()
                         Keys.onEnterPressed: loginButton.clicked()
@@ -87,8 +92,8 @@ Rectangle {
                     Button {
                         id: loginButton
                         Layout.fillWidth: true
-                        text: QmlRoomClient.loggingIn ? "로그인 중..." : "로그인"
-                        enabled: !QmlRoomClient.loggingIn && loginUserField.text && loginPasswordField.text
+                        text: loginInProgress ? "로그인 중..." : "로그인"
+                        enabled: !loginInProgress && loginUserField.text && loginPasswordField.text
                         visible: !QmlRoomClient.loggedIn
                         onClicked: {
                             if (QmlRoomClient && QmlRoomClient.login) {
@@ -137,20 +142,20 @@ Rectangle {
 
                     TextField {
                         id: roomIdField
-                        placeholderText: "Room ID"
+                        placeholderText: "수업 이름"
                         Layout.fillWidth: true
-                        enabled: !QmlRoomClient.joining
-                        text: "default-room"
+                        enabled: !joinInProgress
+                        text: "종합프로젝트 설계"
                         Keys.onReturnPressed: joinButton.clicked()
                         Keys.onEnterPressed: joinButton.clicked()
                     }
 
                     TextField {
                         id: userIdField
-                        placeholderText: "User ID"
+                        placeholderText: "표시될 이름"
                         Layout.fillWidth: true
-                        enabled: !QmlRoomClient.joining
-                        text: "qml-user"
+                        enabled: !joinInProgress
+                        text: "학생1"
                         Keys.onReturnPressed: joinButton.clicked()
                         Keys.onEnterPressed: joinButton.clicked()
                     }
@@ -158,8 +163,8 @@ Rectangle {
                     Button {
                         id: joinButton
                         Layout.fillWidth: true
-                        text: QmlRoomClient.joining ? "Joining..." : "Join"
-                        enabled: !QmlRoomClient.joining && roomIdField.text && userIdField.text
+                        text: joinInProgress ? "Joining..." : "Join"
+                        enabled: !joinInProgress && roomIdField.text && userIdField.text
                         onClicked: {
                             if (QmlRoomClient && QmlRoomClient.join) {
                                 QmlRoomClient.clearError()
@@ -190,7 +195,7 @@ Rectangle {
 
         BusyIndicator {
             Layout.alignment: Qt.AlignHCenter
-            running: QmlRoomClient.loggingIn || QmlRoomClient.joining
+            running: loginInProgress || joinInProgress
             visible: running
         }
     }

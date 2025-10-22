@@ -14,5 +14,7 @@
         <file>ClassView.qml</file>
         <file>AttendancePopup.qml</file>
         <file>MyAttendanceView.qml</file>
+        <file>RoomListView.qml</file>
+        <file>RoomAttendanceView.qml</file>
     </qresource>
 </RCC>
