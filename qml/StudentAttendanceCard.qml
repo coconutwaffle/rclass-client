@@ -132,7 +132,7 @@ Item {
                 spacing: 8
 
                 Label {
-                    text: "<b>판정:</b>"
+                    text: "<b>상태:</b>"
                     font.pixelSize: 18
                 }
 

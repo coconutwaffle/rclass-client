@@ -94,7 +94,7 @@ Rectangle {
         anchors.margins: 10
         spacing: 8
 
-        Label { text: "Lesson Controls"; font.bold: true }
+        Label { text: "수업 제어"; font.bold: true }
 
         Label {
             Layout.fillWidth: true
@@ -113,7 +113,7 @@ Rectangle {
 
             Button {
                 id: btnLessonStart
-                text: "Lesson Start"
+                text: "수업 시작"
                 Layout.fillWidth: true
                 enabled: root.canStartLesson
                 onClicked: {
@@ -127,7 +127,7 @@ Rectangle {
 
             Button {
                 id: btnLessonEnd
-                text: "Lesson End"
+                text: "수업 종료"
                 Layout.fillWidth: true
                 enabled: root.canEndLesson
                 onClicked: {

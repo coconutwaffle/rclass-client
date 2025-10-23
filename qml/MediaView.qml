@@ -36,6 +36,7 @@ Rectangle {
                 id: videoOutput
                 anchors.fill: parent
                 visible: root.videoSource != null
+                fillMode: VideoOutput.PreserveAspectFit // 화면 비율 유지
 
                 Component.onCompleted: if (root.videoSource) root.videoSource.videoSink = videoOutput.videoSink
 

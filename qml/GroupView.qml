@@ -50,15 +50,84 @@ Item {
         }
     }
 
+    // === 하단 전체화면 ===
+    Rectangle {
+        id: fullContainer
+        anchors {
+            left: parent.left
+            right: parent.right
+            bottom: parent.bottom // ✅ 기준점을 gridContainer가 아닌 parent(부모)의 바닥으로 변경
+        }
+        height: parent.height * 0.75 // ✅ 높이를 부모의 75%로 고정
+        visible: hasFullView
+        color: "black"
+        z: 10
+        opacity: visible ? 1.0 : 0.0
+
+        Behavior on opacity { NumberAnimation { duration: 200 } }
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 10
+            spacing: 10
+
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    id: fullName
+                    text: eventLinter.focusedDelegate && eventLinter.focusedDelegate.mediaView
+                        ? "User: " + eventLinter.focusedDelegate.mediaView.userId
+                        : ""
+                    color: "white"
+                    font.pixelSize: 18
+                }
+                Button {
+                    id: fullPlayButton
+                    text: eventLinter.focusedDelegate
+                        ? (eventLinter.focusedDelegate.playing ? "Stop" : "Play")
+                        : "Play"
+                    Layout.alignment: Qt.AlignRight
+                    onClicked: eventLinter.togglePlay()
+                }
+                Button {
+                    text: "닫기"
+                    Layout.alignment: Qt.AlignRight
+                    onClicked: eventLinter.focusDelegate(null)
+                }
+            }
+
+            VideoOutput {
+                id: enlargedVideo
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                fillMode: VideoOutput.PreserveAspectFit // 화면 비율 유지
+                Component.onCompleted: eventLinter.fullRenderer.videoSink = enlargedVideo.videoSink
+            }
+
+            Rectangle {
+                id: placeholderRect
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                color: "#444"
+                visible: !enlargedVideo.visible
+                Text {
+                    anchors.centerIn: parent
+                    text: "비디오 없음"
+                    color: "white"
+                }
+            }
+        }
+    }
+
     // === 상단 Grid ===
     Rectangle {
         id: gridContainer
         anchors { 
-            top: parent.top 
+            top: parent.top // ✅ 항상 상단에 고정
             left: parent.left 
             right: parent.right
         }
-        height: hasFullView ? parent.height * 0.25 : parent.height
+        height: hasFullView ? parent.height * 0.25 : parent.height // ✅ 높이 계산은 그대로 유지
         color: "#202020"
 
         Behavior on height { NumberAnimation { duration: 250; easing.type: Easing.InOutQuad } }
@@ -193,177 +262,222 @@ Item {
         }
     }
 
-    // === 하단 전체화면 ===
-    Rectangle {
-        id: fullContainer
-        anchors {
-            top: gridContainer.bottom
-            left: parent.left
-            right: parent.right
-            bottom: sharePanel.top
-        }
-        visible: hasFullView
-        color: "black"
-        z: 10
-        opacity: visible ? 1.0 : 0.0
-
-        Behavior on opacity { NumberAnimation { duration: 200 } }
-
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 10
-            spacing: 10
-
-            RowLayout {
-                Layout.fillWidth: true
-                Text {
-                    id: fullName
-                    text: eventLinter.focusedDelegate && eventLinter.focusedDelegate.mediaView
-                        ? "User: " + eventLinter.focusedDelegate.mediaView.userId
-                        : ""
-                    color: "white"
-                    font.pixelSize: 18
-                }
-                Button {
-                    id: fullPlayButton
-                    text: eventLinter.focusedDelegate
-                        ? (eventLinter.focusedDelegate.playing ? "Stop" : "Play")
-                        : "Play"
-                    Layout.alignment: Qt.AlignRight
-                    onClicked: eventLinter.togglePlay()
-                }
-                Button {
-                    text: "닫기"
-                    Layout.alignment: Qt.AlignRight
-                    onClicked: eventLinter.focusDelegate(null)
-                }
+        // === 화면 공유 패널 (플로팅 UI) ===
+        Frame {
+            id: sharePanel
+            width: 450
+            anchors {
+                bottom: floatingShareButton.top
+                horizontalCenter: parent.horizontalCenter
+                bottomMargin: 15
             }
-
-            VideoOutput {
-                id: enlargedVideo
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Component.onCompleted: eventLinter.fullRenderer.videoSink = enlargedVideo.videoSink
+            padding: 0
+            visible: false
+            z: 99
+    
+            background: Rectangle {
+                color: "#2c3e50"
+                radius: 12
+                border.color: "#34495e"
+                border.width: 1
             }
-
-            Rectangle {
-                id: placeholderRect
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                color: "#444"
-                visible: !enlargedVideo.visible
-                Text {
-                    anchors.centerIn: parent
-                    text: "비디오 없음"
-                    color: "white"
-                }
-            }
-        }
-    }
-
-    // === 화면 공유 패널 ===
-    Rectangle {
-        id: sharePanel
-        anchors {
-            left: parent.left
-            right: parent.right
-            bottom: parent.bottom
-        }
-        color: "#252525"
-        height: expanded ? 250 : 50
-        Behavior on height { NumberAnimation { duration: 250; easing.type: Easing.InOutQuad } }
-
-        property bool expanded: false
-        property bool publishing: false
-        property int currentGroupId: -1
-
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 10
-            spacing: 8
-
-            // --- 헤더 ---
-            RowLayout {
-                Layout.fillWidth: true
-                Button {
-                    id: shareToggleButton
-                    text: sharePanel.expanded ? "▲ 화면 공유 닫기" : "▼ 화면 공유"
-                    Layout.fillWidth: true
-                    onClicked: sharePanel.expanded = !sharePanel.expanded
-                }
-            }
-
-            // --- 설정 섹션 ---
+    
             ColumnLayout {
-                visible: sharePanel.expanded
-                spacing: 6
-
-                Label { text: "공유 유형" }
-                ComboBox {
-                    id: shareTypeCombo
-                    Layout.fillWidth: true
-                    model: [
-                        { name: "모니터", type: 2 },
-                        { name: "윈도우", type: 1 }
-                    ]
-                    textRole: "name"
-                }
-
-                Label { text: "공유 대상" }
-                ComboBox {
-                    id: targetCombo
-                    Layout.fillWidth: true
-                    model: [
-                        { name: "(선택 안 함)", index: -1 }
-                    ].concat(
-                        shareTypeCombo.currentIndex === 0
-                            ? QmlRoomClient.monitorlist
-                            : QmlRoomClient.windowlist
-                    )
-                    textRole: "name"
-                }
-
-                Label { text: "오디오 장치" }
-                ComboBox {
-                    id: audioCombo
-                    Layout.fillWidth: true
-                    model: [{ name: "(선택 안 함)", index: -1 }].concat(QmlRoomClient.audioDevices)
-                    textRole: "name"
-                }
-
+                width: parent.width
+                spacing: 12
+    
+                // --- 헤더 ---
                 RowLayout {
                     Layout.fillWidth: true
+                    Layout.margins: 12
+                    Label {
+                        text: "화면 공유 설정"
+                        color: "white"
+                        font.bold: true
+                        font.pointSize: 12
+                    }
+                    Item { Layout.fillWidth: true }
                     Button {
-                        id: startShareButton
-                        text: "공유 시작"
-                        Layout.fillWidth: true
-
-                        onClicked: {
-                            const type = shareTypeCombo.model[shareTypeCombo.currentIndex].type
-                            const videoIndex =
-                                targetCombo.currentIndex > 0
-                                    ? targetCombo.model[targetCombo.currentIndex].index ?? (targetCombo.currentIndex - 1)
-                                    : -1
-                            const audioIndex =
-                                audioCombo.currentIndex > 0
-                                    ? audioCombo.model[audioCombo.currentIndex].index ?? (audioCombo.currentIndex - 1)
-                                    : -1
-
-                            console.log("startGroupPublishing", videoIndex, type, audioIndex)
-                            QmlRoomClient.startGroupPublishing(videoIndex, type, audioIndex)
+                        text: "✕"
+                        font.bold: true
+                        onClicked: sharePanel.visible = false
+                        background: Rectangle { color: "transparent" }
+                        contentItem: Text {
+                            text: parent.text
+                            color: "#bdc3c7"
+                            font: parent.font
                         }
                     }
-
-                    Button {
-                        text: "디바이스 새로고침"
-                        onClicked: QmlRoomClient.refreshDevices()
+                }
+    
+                Rectangle { Layout.fillWidth: true; height: 1; color: "#34495e" }
+    
+                // --- 설정 섹션 ---
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.margins: 12
+                    spacing: 8
+    
+                    Label { text: "공유 유형"; color: "white" }
+                    ComboBox {
+                        id: shareTypeCombo
+                        Layout.fillWidth: true
+                        model: [
+                            { name: "모니터", type: 2 },
+                            { name: "윈도우", type: 1 }
+                        ]
+                        textRole: "name"
+                    }
+    
+                    Label { text: "공유 대상"; color: "white" }
+                    ComboBox {
+                        id: targetCombo
+                        Layout.fillWidth: true
+                        model: [
+                            { name: "(선택 안 함)", index: -1 }
+                        ].concat(
+                            shareTypeCombo.currentIndex === 0
+                                ? QmlRoomClient.monitorlist
+                                : QmlRoomClient.windowlist
+                        )
+                        textRole: "name"
+                    }
+    
+                                    Label { text: "오디오 장치"; color: "white"; visible: false }
+                                    ComboBox {
+                                        id: audioCombo
+                                        Layout.fillWidth: true
+                                        model: [{ name: "(선택 안 함)", index: -1 }].concat(QmlRoomClient.audioDevices)
+                                        textRole: "name"
+                                        visible: false
+                                    }    
+                    Item { Layout.preferredHeight: 10 }
+    
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Button {
+                            text: "디바이스 새로고침"
+                            onClicked: QmlRoomClient.refreshDevices()
+                            Layout.fillWidth: true
+                        }
+                        Button {
+                            id: startShareButton
+                            text: "공유 시작"
+                            Layout.fillWidth: true
+                            highlighted: true
+                            onClicked: {
+                                const type = shareTypeCombo.model[shareTypeCombo.currentIndex].type
+                                const videoIndex =
+                                    targetCombo.currentIndex > 0
+                                        ? targetCombo.model[targetCombo.currentIndex].index ?? (targetCombo.currentIndex - 1)
+                                        : -1
+                                const audioIndex =
+                                    audioCombo.currentIndex > 0
+                                        ? audioCombo.model[audioCombo.currentIndex].index ?? (audioCombo.currentIndex - 1)
+                                        : -1
+    
+                                console.log("startGroupPublishing", videoIndex, type, audioIndex)
+                                QmlRoomClient.startGroupPublishing(videoIndex, type, audioIndex)
+                                sharePanel.visible = false // 공유 시작 후 패널 닫기
+                            }
+                        }
                     }
                 }
             }
         }
-    }
-
-    // === 전용 렌더러 ===
+    
+                    // === 화면 공유 플로팅 버튼 ===
+                    Button {
+                        id: floatingShareButton
+                        text: "화면 공유"
+                        anchors {
+                            bottom: parent.bottom
+                            horizontalCenter: parent.horizontalCenter
+                            bottomMargin: 20
+                        }
+                        z: 100
+                        // ✅ 패널이 보이거나, 마우스가 근처에 있을 때만 버튼 보이기
+                        opacity: sharePanel.visible || buttonHoverArea.containsMouse ? 1.0 : 0.0
+                        Behavior on opacity { NumberAnimation { duration: 300 } }
+                
+                        onClicked: {
+                            sharePanel.visible = !sharePanel.visible
+                        }
+                
+                        background: Rectangle {
+                            color: sharePanel.visible ? "#c0392b" : "#2980b9"
+                            radius: 22
+                            border.color: Qt.lighter(color, 1.2)
+                            border.width: 1
+                            Behavior on color { ColorAnimation { duration: 200 } }
+                        }
+                        contentItem: Text {
+                            text: parent.text
+                            color: "white"
+                            font.bold: true
+                            font.pointSize: 11
+                            padding: 12
+                        }
+                    }
+                
+                            // === 버튼 근처 마우스 감지 영역 ===
+                
+                            MouseArea {
+                
+                                id: buttonHoverArea
+                
+                                // 버튼보다 약간 더 큰 투명한 영역을 가짐
+                
+                                anchors.centerIn: floatingShareButton
+                
+                                width: floatingShareButton.width + 20
+                
+                                height: floatingShareButton.height + 20
+                
+                                hoverEnabled: true
+                
+                                z: 101 // ✅ 버튼(z:100)보다 위에 있도록 설정하여 마우스 이벤트를 가로채지 않도록 함
+                
+                        
+                
+                                // ✅ 마우스 클릭 이벤트를 아래에 있는 버튼으로 전달
+                
+                                onClicked: floatingShareButton.clicked()
+                
+                        
+                
+                                        // --- 디버그용 윤곽선 ---
+                
+                        
+                
+                                        Rectangle {
+                
+                        
+                
+                                            anchors.fill: parent
+                
+                        
+                
+                                            color: "transparent"
+                
+                        
+                
+                                            // border.color: "red"
+                
+                        
+                
+                                            // border.width: 1
+                
+                        
+                
+                                        }
+                
+                        
+                
+                                        // --- 디버그용 윤곽선 끝 ---
+                
+                            }    // === 전용 렌더러 ===
     VideoTrackRenderer {
         id: fullRenderer
     }

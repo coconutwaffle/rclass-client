@@ -10,7 +10,7 @@ Item {
     property string roomId
     property string lessonStart
     property string lessonEnd
-    property string title: "수업 출결 결과"
+    property string title: "수강생 출석 결과"
 
     property var attendanceResult: QmlRoomClient.attendanceResult
 

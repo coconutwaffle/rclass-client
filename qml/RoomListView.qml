@@ -9,7 +9,7 @@ Item {
     property int preferredHeight: 720
     property string classId
     property string className
-    property string title: "수업 기록 보기"
+    property string title: "지난 수업 기록"
 
     signal showRoomAttendance(string roomId, string lessonStart, string lessonEnd)
 

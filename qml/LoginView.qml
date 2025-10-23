@@ -107,7 +107,7 @@ Rectangle {
                     Button {
                         id: classButton
                         Layout.fillWidth: true
-                        text: "📚 Class 관리"
+                        text: "📚 수업 관리"
                         visible: QmlRoomClient.loggedIn
                         onClicked: root.openClass()
                     }
@@ -163,7 +163,7 @@ Rectangle {
                     Button {
                         id: joinButton
                         Layout.fillWidth: true
-                        text: joinInProgress ? "Joining..." : "Join"
+                        text: joinInProgress ? "참여 중..." : "참여하기"
                         enabled: !joinInProgress && roomIdField.text && userIdField.text
                         onClicked: {
                             if (QmlRoomClient && QmlRoomClient.join) {

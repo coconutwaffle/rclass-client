@@ -38,6 +38,7 @@ ColumnLayout {
             id: qml_videooutput
             anchors.fill: parent
             visible: root.localVideoRenderer !== null
+            fillMode: VideoOutput.PreserveAspectFit // 화면 비율 유지
             
             property var renderer: root.localVideoRenderer
             onRendererChanged: {
@@ -85,7 +86,7 @@ ColumnLayout {
 
     Button {
         id: publishButton
-        text: QmlRoomClient.publishing ? "Stop Publishing" : "Start Publishing"
+        text: QmlRoomClient.publishing ? "캠 종료" : "캠 시작"
         Layout.fillWidth: true
         highlighted: QmlRoomClient.publishing
 

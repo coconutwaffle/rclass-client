@@ -10,12 +10,38 @@ Item {
     property int preferredHeight: 720
     property string title: "수업 관리"
 
+    // --- 수업 시간 추가 UI 로직 ---
+    property var _timeSlots: {
+        let slots = [];
+        for (let h = 0; h < 24; h++) {
+            slots.push(`${h.toString().padStart(2, '0')}:00`);
+            slots.push(`${h.toString().padStart(2, '0')}:30`);
+        }
+        return slots;
+    }
+
+    function updateEndTime() {
+        const startIndex = startTime.currentIndex;
+        if (startIndex === -1 || startIndex >= _timeSlots.length - 1) {
+            endTime.model = ["24:00"]
+            endTime.currentIndex = 0
+            return;
+        };
+
+        const newEndTimeModel = _timeSlots.slice(startIndex + 1);
+        newEndTimeModel.push("24:00");
+        endTime.model = newEndTimeModel;
+        endTime.currentIndex = 0;
+    }
+    // --- 로직 끝 ---
+
     signal showRoomList(string classId, string className)
 
     Component.onCompleted: {
         console.log("ClassView loaded, requesting class list…")
         QmlRoomClient.clearError()
         QmlRoomClient.listClasses()
+        root.updateEndTime()
     }
 
     RowLayout {
@@ -33,12 +59,12 @@ Item {
                 Layout.fillWidth: true
                 TextField {
                     id: newClassName
-                    placeholderText: "클래스 이름"
+                    placeholderText: "수업 이름"
                     Layout.fillWidth: true
                     selectByMouse: true
                 }
                 Button {
-                    text: "새 클래스"
+                    text: "새 수업"
                     enabled: newClassName.text.length > 0
                     onClicked: {
                         QmlRoomClient.clearError()
@@ -101,23 +127,44 @@ Item {
 
             Label {
                 text: classList.currentIndex >= 0
-                      ? "ClassTime of " + QmlRoomClient.classModel.get(classList.currentIndex).class_name
-                      : "ClassTime (Select a Class)"
+                      ? QmlRoomClient.classModel.get(classList.currentIndex).class_name + "의 수업 시간"
+                      : "수업 시간 (수업을 선택하세요)"
                 font.bold: true
             }
 
             RowLayout {
-                spacing: 6
-                ComboBox { id: startDay; model: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"] }
-                ComboBox { id: startTime; model: ["08:00","08:30","09:00","09:30","10:00","10:30","11:00","11:30","12:00","12:30","13:00","13:30","14:00","14:30","15:00","15:30","16:00","16:30","17:00","17:30","18:00"]; currentIndex: 2 }
-                ComboBox { id: endDay; model: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"] }
-                ComboBox { id: endTime; model: ["09:00","09:30","10:00","10:30","11:00","11:30","12:00","12:30","13:00","13:30","14:00","14:30","15:00","15:30","16:00","16:30","17:00","17:30","18:00","18:30","19:00"]; currentIndex: 4 }
+                spacing: 8
+                ComboBox { 
+                    id: startDay
+                    model: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]
+                    displayText: {
+                        switch(currentText) {
+                            case "Mon": return "월";
+                            case "Tue": return "화";
+                            case "Wed": return "수";
+                            case "Thu": return "목";
+                            case "Fri": return "금";
+                            case "Sat": return "토";
+                            case "Sun": return "일";
+                            default: return "";
+                        }
+                    }
+                }
+                ComboBox {
+                    id: startTime
+                    model: root._timeSlots
+                    currentIndex: 18 // Default to 09:00
+                    onCurrentIndexChanged: root.updateEndTime()
+                }
+                Label { text: "~"; font.bold: true }
+                ComboBox { id: endTime }
                 Button {
                     text: "시간 추가"
-                    enabled: classList.currentIndex >= 0
+                    enabled: classList.currentIndex >= 0 && startTime.currentIndex >= 0 && endTime.currentIndex >= 0
                     onClicked: {
                         const c = QmlRoomClient.classModel.get(classList.currentIndex)
-                        QmlRoomClient.addClassTime(c.class_id, startDay.currentText, startTime.currentText, endDay.currentText, endTime.currentText, "Asia/Seoul", 10)
+                        // endDay is same as startDay
+                        QmlRoomClient.addClassTime(c.class_id, startDay.currentText, startTime.currentText, startDay.currentText, endTime.currentText, "Asia/Seoul", 10)
                     }
                 }
             }
@@ -131,8 +178,11 @@ Item {
                     width: parent.width; height: 40; border.width: 1; border.color: "#ccc"
                     RowLayout {
                         anchors.fill: parent
-                        Text { text: "ID: " + lessonTimeId; Layout.fillWidth: true }
-                        Text { text: start.weekday + " " + start.time + " ~ " + end.weekday + " " + end.time }
+                        anchors.margins: 4
+                        Text {
+                            text: start.weekday + " " + start.time + " ~ " + end.time
+                            Layout.fillWidth: true
+                        }
                         Button { text: "삭제"; onClicked: QmlRoomClient.deleteClassTime(lessonTimeId) }
                     }
                 }
