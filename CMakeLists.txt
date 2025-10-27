@@ -91,6 +91,8 @@ add_library(MyMediasoupAPI STATIC
     src/opencv_track_source.cpp
     src/winrt_track_source.cpp
     src/OpenCvCameraList.cpp
+    src/custom_audio_source.cpp
+    src/audio_playout_sink.cpp
 )
 # --- WinRT Capture static lib ---
 add_library(winrt_capture STATIC
@@ -130,6 +132,7 @@ target_link_libraries(MyMediasoupAPI
 #API test
 add_executable(api_test
     src/api_class_test.cpp
+    src/api_tests.cpp
 )
 target_link_libraries(api_test
     PRIVATE

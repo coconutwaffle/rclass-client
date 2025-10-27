@@ -2,6 +2,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QtPlugin>
+#include <QQuickStyle>
 #include "qml_room_client.hpp"
 #include "video_track_renderer.hpp"
 #include "audio_track_renderer.hpp"

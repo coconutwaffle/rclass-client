@@ -74,40 +74,13 @@ LocalTrackManager::LocalTrackManager(std::shared_ptr<EyesDetector> idect)
 
   task_queue_factory = webrtc::CreateDefaultTaskQueueFactory();
 
-  // 1) ADM: worker thread에서 동기 생성/초기화
-  worker_thread->BlockingCall([this] {
-    rtc::scoped_refptr<webrtc::AudioDeviceModule> base =
-        webrtc::AudioDeviceModule::Create(
-            webrtc::AudioDeviceModule::kPlatformDefaultAudio,
-            task_queue_factory.get());
-    if (!base) {
-      LOGE("ADM", "AudioDeviceModule::Create() returned nullptr");
-      return;
-    }
-    if (base->Init() != 0) {
-      LOGE("ADM", "Failed to init AudioDeviceModule");
-      return;
-    }
-    bool stereo_avail = false;
-    if (base->StereoRecordingIsAvailable(&stereo_avail) == 0 && stereo_avail) {
-      base->SetStereoRecording(true);
-    }
-
-    adm = base;
-  });
-
-  if (!adm) {
-    LOGE("LocalTrackManager", "ADM is null after init");
-    return;
-  }
-
-  // 2) PeerConnectionFactory: signaling thread에서 동기 생성
+  // PeerConnectionFactory를 ADM 없이 생성 (nullptr 전달)
   signaling_thread->BlockingCall([this] {
     factory = webrtc::CreatePeerConnectionFactory(
         network_thread.get(),
         worker_thread.get(),
         signaling_thread.get(),
-        adm,
+        nullptr, // adm
         webrtc::CreateBuiltinAudioEncoderFactory(),
         webrtc::CreateBuiltinAudioDecoderFactory(),
         webrtc::CreateBuiltinVideoEncoderFactory(),
@@ -127,46 +100,25 @@ LocalTrackManager::LocalTrackManager(std::shared_ptr<EyesDetector> idect)
   }
 }
 
-rtc::scoped_refptr<webrtc::AudioTrackInterface> LocalTrackManager::GetAudioTrack(int index)
+rtc::scoped_refptr<webrtc::AudioTrackInterface> LocalTrackManager::GetAudioTrack(const ma_device_id* pDeviceID)
 {
-  if (!factory || !adm) {
-    LOGE("GetTrack(Audio)", "factory or adm is null");
+  if (!factory) {
+    LOGE("GetTrack(Audio)", "PeerConnectionFactory is null");
     return nullptr;
   }
-  
-  // 1) index가 유효하면 해당 녹음 장치로 설정
-  int16_t num_record = adm->RecordingDevices();
-  if (index >= 0 && index < num_record) {
-    int rv = adm->SetRecordingDevice(static_cast<uint16_t>(index));
-    if (rv != 0) {
-      LOGE("GetTrack(Audio)", "SetRecordingDevice(" << index <<") failed: " << rv);
-    } else {
-      // (선택) 초기화: 일부 환경에서 미리 InitRecording이 필요할 수 있음
-      rv = adm->InitRecording();
-      if (rv != 0) {
-        LOGE("GetTrack(Audio)", "InitRecording() failed: " << rv);
-      }
-    }
-  } else {
-    // 인덱스가 음수/범위밖이면 시스템 기본 장치 사용 (아무것도 안 함)
-    LOGI("GetTrack(Audio)", "use default recording device (index ignored)");
-  }
 
-  // 2) AudioSource/Track 생성
-  cricket::AudioOptions options; // 필요시 옵션 세팅
-  auto audio_source = factory->CreateAudioSource(options);
+  auto audio_source = rclass::CustomAudioTrackSource::Create(pDeviceID);
   if (!audio_source) {
-    LOGE("GetTrack(Audio)", "CreateAudioSource failed");
+    LOGE("GetTrack(Audio)", "Failed to create custom audio source");
     return nullptr;
   }
 
-  auto audio_track = factory->CreateAudioTrack("local_audio", audio_source.get());
-  if (!audio_track) {
-    LOGE("GetTrack(Audio)", "CreateAudioTrack failed");
-    return nullptr;
-  }
+  return factory->CreateAudioTrack("custom_audio", audio_source.get());
+}
 
-  return audio_track;
+std::vector<rclass::AudioDeviceInfo> LocalTrackManager::getAudioDevices()
+{
+    return rclass::CustomAudioTrackSource::ListDevices();
 }
 
 rtc::scoped_refptr<webrtc::VideoTrackInterface> LocalTrackManager::GetVideoTrack(VideoTrackType type, int index)
@@ -214,16 +166,6 @@ rtc::scoped_refptr<webrtc::VideoTrackSource> LocalTrackManager::CreateVideoSourc
 
 
 
-std::vector<DeviceInfo> LocalTrackManager::getAudioDevices()
-{
-    std::vector<DeviceInfo> devices;
-    auto audio_devices = ListAudioDevices();
-    for (size_t i = 0; i < audio_devices.size(); ++i) {
-        devices.push_back({audio_devices[i], static_cast<int>(i), false});
-    }
-    return devices;
-}
-
 std::vector<DeviceInfo> LocalTrackManager::getMonitors()
 {
     std::vector<DeviceInfo> devices;
@@ -251,23 +193,6 @@ std::vector<DeviceInfo> LocalTrackManager::getWindows()
         }
     }
     return devices;
-}
-
-// -------------------- 오디오 --------------------
-std::vector<std::string> LocalTrackManager::ListAudioDevices()
-{
-  std::vector<std::string> devices;
-  if (!adm) return devices;
-
-  int16_t num_record = adm->RecordingDevices();
-  for (int i = 0; i < num_record; ++i) {
-    char name[webrtc::kAdmMaxDeviceNameSize] = {};
-    char guid[webrtc::kAdmMaxGuidSize] = {};
-    if (adm->RecordingDeviceName(i, name, guid) == 0) {
-      devices.push_back(std::string(name) + " (" + std::string(guid) + ")");
-    }
-  }
-  return devices;
 }
 
 // -------------------- 비디오 --------------------
@@ -310,17 +235,7 @@ std::vector<DeviceInfo> LocalTrackManager::ListOpenCvVideoDevices() {
 LocalTrackManager::~LocalTrackManager() {
   LOGI("LocalTrackManager", "Destroying instance " << this);
 
-  // 1. worker에서 adm만 null로
-  if (worker_thread) {
-    worker_thread->BlockingCall([this] {
-      if (adm) {
-        LOGI("LocalTrackManager", "Releasing ADM safely (no Terminate)");
-        adm = nullptr;
-      }
-    });
-  }
-
-  // 2. signaling에서 factory 해제 (제일 마지막)
+  // signaling에서 factory 해제
   if (signaling_thread) {
     signaling_thread->BlockingCall([this] {
       factory = nullptr;

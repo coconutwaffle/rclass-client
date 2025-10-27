@@ -459,10 +459,11 @@ void RoomWorker::refreshDevices()
 
     QVariantList audioDevices;
     auto audio_list = local_->getAudioDevices();
-    for(const auto& dev : audio_list) {
+    for(size_t i = 0; i < audio_list.size(); ++i) {
+        const auto& dev = audio_list[i];
         QVariantMap d;
         d["name"] = QString::fromStdString(dev.name);
-        d["index"] = dev.index;
+        d["index"] = static_cast<int>(i);
         d["isOpencv"] = false; // Not applicable
         audioDevices.append(d);
         Q_EMIT devicesRefreshed(audioDevices, 4);
@@ -524,12 +525,17 @@ void RoomWorker::startPublishing(int videoIndex, bool isOpencv, int audioIndex)
         }
 
         if (audioIndex >= 0) {
-            localAudioTrack_ = local_->GetAudioTrack(audioIndex);
-            if (localAudioTrack_) {
-                audioProducerId_ = core_->startProducing(localAudioTrack_);
-                LOGI("RoomWorker", "Audio producer created: " << audioProducerId_);
+            auto audio_devices = local_->getAudioDevices();
+            if (audioIndex < audio_devices.size()) {
+                localAudioTrack_ = local_->GetAudioTrack(&audio_devices[audioIndex].id);
+                if (localAudioTrack_) {
+                    audioProducerId_ = core_->startProducing(localAudioTrack_);
+                    LOGI("RoomWorker", "Audio producer created: " << audioProducerId_);
+                } else {
+                    LOGE("RoomWorker", "Failed to create audio track");
+                }
             } else {
-                LOGE("RoomWorker", "Failed to create audio track");
+                LOGE("RoomWorker", "Audio device index out of bounds");
             }
         }
 
@@ -612,12 +618,17 @@ void RoomWorker::startPublishing(int videoIndex, int type_, int audioIndex)
         }
 
         if (audioIndex >= 0) {
-            atrack = local_->GetAudioTrack(audioIndex);
-            if (atrack) {
-                apId = core_->startProducing(atrack);
-                LOGI("RoomWorker", "Audio producer created: " << apId);
+            auto audio_devices = local_->getAudioDevices();
+            if (audioIndex < audio_devices.size()) {
+                atrack = local_->GetAudioTrack(&audio_devices[audioIndex].id);
+                if (atrack) {
+                    apId = core_->startProducing(atrack);
+                    LOGI("RoomWorker", "Audio producer created: " << apId);
+                } else {
+                    LOGE("RoomWorker", "Failed to create audio track");
+                }
             } else {
-                LOGE("RoomWorker", "Failed to create audio track");
+                LOGE("RoomWorker", "Audio device index out of bounds");
             }
         }
 
