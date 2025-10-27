@@ -203,7 +203,7 @@ public:
                         const Callbacks& callbacks = Callbacks{});
 
     ~RoomClient();
-
+    json creatAccount(const std::string& id, const std::string&name, const std::string&pwd, int timeoutMs = 8000);
     void login(const std::string& id, const std::string& pwd, int timeoutMs = 8000);
     void createRoom(const std::string& roomId, int timeoutMs = 8000);
     void join(const std::string& roomId, const std::string& userId, bool &isCreator, int timeoutMs = 8000);

@@ -62,7 +62,8 @@ public:
     Q_INVOKABLE void login(const QString& id, const QString& pwd);
     Q_INVOKABLE void join(const QString& roomId, const QString& userId);
     Q_INVOKABLE void leave();
-
+    Q_INVOKABLE QJsonObject creatAccount(const QString& id, const QString& name, const QString& pwd, int timeoutMs = 8000);
+    
     //lesson
     Q_INVOKABLE void lessonStart();
     Q_INVOKABLE void lessonEnd();

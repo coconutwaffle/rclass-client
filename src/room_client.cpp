@@ -769,3 +769,13 @@ RoomClient::updateAttendanceResult(const std::string& roomId,
     LOGI("RoomClient::updateAttendanceResult", jsonRes.dump(2));
     return jsonRes.get<RoomClient::AttendanceUpdateResult>();
 }
+
+json RoomClient::creatAccount(const std::string& id, const std::string&name, const std::string&pwd, int timeoutMs)
+{
+    json payload = { {"id", id}, {"pwd", pwd}, {"name", name} };
+    auto res = requester->request("create_account", payload, timeoutMs).get();
+
+    LOGI("creaetAccount", res.dump(2));
+    // 🧩 바로 구조체 변환 — 매크로가 자동 변환 수행
+    return res;
+}

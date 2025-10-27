@@ -31,6 +31,7 @@ public Q_SLOTS:
     void createRoom(const QString& roomId, int timeoutMs = 8000);
     void join(QString roomId, QString userId, int timeoutMs = 8000);
     void leave(int timeoutMs = 8000);
+    void create_account(const QString& id, const QString& name, const QString& pwd, int timeoutMs = 8000);
 
     void lessonStart(int timeoutMs = 8000);
     QString lessonState(int timeoutMs = 8000);
@@ -97,7 +98,7 @@ Q_SIGNALS:
     void loggedIn(QString id);
     void joined(QString roomId, QString userId, bool isCreator);
     void left();
-
+    void accountCreated(QString account_id, QString account_uuid, QString name);
     void transportStateChanged(QString kind, QString state);
     void chatReceived(QJsonObject message);
     void groupCreated(QJsonObject groupData);

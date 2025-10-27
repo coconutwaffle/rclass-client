@@ -1085,3 +1085,23 @@ void RoomWorker::updateAttendanceResult(const QString& roomId,
         Q_EMIT errorCode(err);
     }
 }
+void RoomWorker::create_account(const QString& id, const QString& name, const QString& pwd, int timeoutMs){
+    try {
+
+        auto rs = core_->creatAccount(id.toStdString(), name.toStdString(), pwd.toStdString(), timeoutMs);
+
+        nlohmann::json j = rs;
+        auto account_id = j.at("account_id").get<std::string>();
+        auto account_uuid = j.at("account_uuid").get<std::string>();
+        auto name = j.at("name").get<std::string>();
+        Q_EMIT accountCreated(QString::fromStdString(account_id), QString::fromStdString(account_uuid), QString::fromStdString(name));
+    }
+    catch (const std::exception& e) {
+        LOGE("RoomWorker:create_account", e.what());
+        QJsonObject err;
+        err["from"] = "RoomWorker";
+        err["func"] = "create_account";
+        err["what"] = QString::fromUtf8(e.what());
+        Q_EMIT errorCode(err);
+    }
+}
