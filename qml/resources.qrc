@@ -16,5 +16,8 @@
         <file>MyAttendanceView.qml</file>
         <file>RoomListView.qml</file>
         <file>RoomAttendanceView.qml</file>
+        <file>ScreenSharePanel.qml</file>
+        <file>GroupGrid.qml</file>
+        <file>FullView.qml</file>
     </qresource>
 </RCC>
