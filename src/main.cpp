@@ -2,6 +2,9 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QtPlugin>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QQuickGraphicsConfiguration>
 #include "qml_room_client.hpp"
 #include "video_track_renderer.hpp"
 #include "audio_track_renderer.hpp"
@@ -30,6 +33,7 @@ void myMessageHandler(QtMsgType type, const QMessageLogContext&, const QString &
 }
 
 int main(int argc, char *argv[]) {
+    LoggerFile::instance().open("app.log");
     qInstallMessageHandler(myMessageHandler);
     qDebug() << "Hello from Qt!";
     QGuiApplication app(argc, argv);
@@ -42,6 +46,16 @@ int main(int argc, char *argv[]) {
 
     QQmlApplicationEngine engine;
     engine.load(QUrl(QStringLiteral("qrc:/main.qml")));
-    if (engine.rootObjects().isEmpty()) return -1;
+    const auto rootObjects = engine.rootObjects();
+    if (rootObjects.isEmpty()) return -1;
+#ifdef CONTROL_DEBUG
+    else {
+        QQuickWindow *window = qobject_cast<QQuickWindow *>(rootObjects.first());
+        QQuickGraphicsConfiguration config = window->graphicsConfiguration();
+        config.setDebugLayer(true);
+        window->setGraphicsConfiguration(config);
+        LOGI("main.cpp", "debug enabled");
+    }
+#endif
     return app.exec();
 }

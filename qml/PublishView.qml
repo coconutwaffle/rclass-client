@@ -18,7 +18,8 @@ ColumnLayout {
         target: QmlRoomClient
         function onLocalVideotrackReady(trackPtr) {
             if (root.localVideoRenderer) {
-                root.localVideoRenderer.destroy()
+                root.localVideoRenderer.flushAndClear()
+                root.localVideoRenderer.safeDestroy()
                 root.localVideoRenderer = null
             }
 

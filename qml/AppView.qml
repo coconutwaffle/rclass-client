@@ -5,7 +5,7 @@ import Coconut
 
 Frame {
     id: root
-    background: Rectangle { color: "#f0f0f0" }
+    //background: Rectangle { color: "#f0f0f0" }
 
     property int currentViewWidth: stackView.currentItem?.preferredWidth ?? 400
     property int currentViewHeight: stackView.currentItem?.preferredHeight ?? 300

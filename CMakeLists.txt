@@ -36,6 +36,11 @@ set(THIRD_PARTY_DIR ${CMAKE_SOURCE_DIR}/../third_party)
 file(GLOB_RECURSE WEBRTC_LIBS "${WEBRTC_OUT}/obj/*.lib")
 file(GLOB_RECURSE OPENCV "${CMAKE_SOURCE_DIR}/../out/${CMAKE_BUILD_TYPE}/opencv/x64/vc17/staticlib/*.lib")
 
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    add_definitions(-DCONTROL_DEBUG)
+endif()
+
+
 # --- 3) Include Paths ---
 include_directories(
     include
@@ -91,6 +96,8 @@ add_library(MyMediasoupAPI STATIC
     src/opencv_track_source.cpp
     src/winrt_track_source.cpp
     src/OpenCvCameraList.cpp
+    src/custom_audio_source.cpp
+    src/audio_playout_sink.cpp
 )
 # --- WinRT Capture static lib ---
 add_library(winrt_capture STATIC
@@ -130,6 +137,7 @@ target_link_libraries(MyMediasoupAPI
 #API test
 add_executable(api_test
     src/api_class_test.cpp
+    src/api_tests.cpp
 )
 target_link_libraries(api_test
     PRIVATE

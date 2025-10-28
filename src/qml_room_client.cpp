@@ -392,3 +392,70 @@ void QmlRoomClient::updateAttendanceResult(const QString& roomId,
                               Q_ARG(bool, guest),
                               Q_ARG(int, timeoutMs));
 }
+
+QJsonObject QmlRoomClient::creatAccount(const QString& id, const QString& name, const QString& pwd, int timeoutMs) {
+    QJsonObject result;
+    QEventLoop loop;
+
+    bool finished = false; // 시그널 도착 여부
+
+    // 성공 시그널 처리
+    QObject::connect(worker_, &RoomWorker::accountCreated,
+                     [&](const QString& account_id, const QString& account_uuid, const QString& name) {
+                         if (finished) return;
+                         finished = true;
+
+                         result["ok"] = true;
+                         result["account_id"] = account_id;
+                         result["account_uuid"] = account_uuid;
+                         result["name"] = name;
+
+                         loop.quit();
+                     });
+
+    // 에러 시그널 처리
+    QObject::connect(worker_, &RoomWorker::errorCode,
+                     [&](const QJsonObject& err) {
+                         if (finished) return;
+                         finished = true;
+
+                         result = err;
+                         result["ok"] = false;
+                         setLastError(err["what"].toString());
+
+                         loop.quit();
+                     });
+
+    // 타임아웃 타이머 설정
+    QTimer timer;
+    timer.setSingleShot(true);
+    QObject::connect(&timer, &QTimer::timeout, [&]() {
+        if (finished) return;
+        finished = true;
+
+        QJsonObject err;
+        err["from"] = "RoomWorker";
+        err["func"] = "create_account";
+        QString what = QString("Timeout after %1 ms").arg(timeoutMs);
+        err["what"] = what;
+        err["ok"] = false;
+        setLastError(what);
+
+        result = err;
+        loop.quit();
+    });
+
+    timer.start(timeoutMs);
+
+    // 비동기 호출 시작
+    QMetaObject::invokeMethod(worker_, "create_account", Qt::QueuedConnection,
+                              Q_ARG(QString, id),
+                              Q_ARG(QString, name),
+                              Q_ARG(QString, pwd),
+                              Q_ARG(int, timeoutMs));
+
+    // 대기 (accountCreated / errorCode / timeout 중 하나 올 때까지)
+    loop.exec();
+
+    return result;
+}

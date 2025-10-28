@@ -71,6 +71,24 @@ public:
         return true;
     }
 
+    Q_INVOKABLE QVariantMap findByGroupId(const QString& groupId) const {
+        for (const auto& item : m_items) {
+            if (item.value("groupId").toString() == groupId) {
+                return item.toVariantMap();
+            }
+        }
+        return {};
+    }
+
+    Q_INVOKABLE QVariantMap findByProducerId(const QString& producerId) const {
+        for (const auto& item : m_items) {
+            if (item.value("video_id").toString() == producerId || item.value("audio_id").toString() == producerId) {
+                return item.toVariantMap();
+            }
+        }
+        return {};
+    }
+
 Q_SIGNALS:
     void countChanged();
     void videoIdChanged(int groupId, QString oldValue, QString newValue);

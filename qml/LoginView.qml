@@ -55,6 +55,9 @@ Rectangle {
 
             // --- 로그인 탭 ---
             Item {
+                id: loginTab
+                property bool signUpMode: false
+
                 ColumnLayout {
                     anchors.fill: parent
                     spacing: 10
@@ -79,6 +82,16 @@ Rectangle {
                     }
 
                     TextField {
+                        id: nameField
+                        placeholderText: "이름"
+                        Layout.fillWidth: true
+                        enabled: !loginInProgress
+                        visible: !QmlRoomClient.loggedIn && loginTab.signUpMode
+                        Keys.onReturnPressed: loginButton.clicked()
+                        Keys.onEnterPressed: loginButton.clicked()
+                    }
+
+                    TextField {
                         id: loginPasswordField
                         placeholderText: "비밀번호"
                         Layout.fillWidth: true
@@ -92,13 +105,42 @@ Rectangle {
                     Button {
                         id: loginButton
                         Layout.fillWidth: true
-                        text: loginInProgress ? "로그인 중..." : "로그인"
-                        enabled: !loginInProgress && loginUserField.text && loginPasswordField.text
+                        text: loginTab.signUpMode ? (loginInProgress ? "가입 중..." : "회원가입") : (loginInProgress ? "로그인 중..." : "로그인")
+                        enabled: !loginInProgress && loginUserField.text && loginPasswordField.text && (loginTab.signUpMode ? nameField.text : true)
                         visible: !QmlRoomClient.loggedIn
                         onClicked: {
-                            if (QmlRoomClient && QmlRoomClient.login) {
+                            if (QmlRoomClient) {
                                 QmlRoomClient.clearError()
-                                QmlRoomClient.login(loginUserField.text, loginPasswordField.text)
+                                if (loginTab.signUpMode) {
+                                    var result = QmlRoomClient.creatAccount(loginUserField.text, nameField.text, loginPasswordField.text)
+                                    if (result && result.ok) {
+                                        QmlRoomClient.login(loginUserField.text, loginPasswordField.text)
+                                    }
+                                } else {
+                                    QmlRoomClient.login(loginUserField.text, loginPasswordField.text)
+                                }
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: !QmlRoomClient.loggedIn
+                        spacing: 4
+                        Label {
+                            text: loginTab.signUpMode ? "이미 계정이 있으신가요?" : "계정이 없으신가요?"
+                        }
+                        Label {
+                            text: loginTab.signUpMode ? " 로그인" : " 회원가입"
+                            color: "blue"
+                            font.underline: true
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    loginTab.signUpMode = !loginTab.signUpMode
+                                    QmlRoomClient.clearError()
+                                }
                             }
                         }
                     }

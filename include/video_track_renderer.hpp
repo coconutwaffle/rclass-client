@@ -17,6 +17,7 @@
 
 #include "raw_frame.hpp"
 #include <api/media_stream_interface.h>
+#include <log.hpp>
 
 /**
  * @brief Qt6 렌더러: RawVideoSink ↔ QVideoSink (zero-copy & fast)
@@ -100,9 +101,15 @@ public:
             }
             if (!slot) return; // scratch 등은 폐기
 
+            const int w = slot->w;
+            const int h = slot->h;
+            const int stride = slot->stride;
+            const qint64 ts_us = slot->ts_us;
+
+            // GUI 스레드로 큐잉하여 QVideoSink 호출
             QMetaObject::invokeMethod(
                 this,
-                [this, slot]() {
+                [this, slot, w, h, stride, ts_us]() {
                     if (!isActive_.loadRelaxed()) {
                         slot->inUse.storeRelaxed(false);
                         return;
@@ -113,8 +120,20 @@ public:
                         return;
                     }
 
-                    // cleanup 정보
-                    auto hold = new ImageHold{slot};
+                    // QImage를 슬롯 메모리를 "참조"하도록 생성 (복사 없음)
+                    // cleanup 콜백에서 슬롯 반납
+                    auto* bufferPtr = reinterpret_cast<const uchar*>(slot->data.constData());
+                    // qDebug() << "VideoTrackRenderer: Creating QImage for sink" << sinkLocal
+                    //          << "with buffer" << bufferPtr
+                    //          << "w:" << w << "h:" << h << "stride:" << stride;
+
+                    auto hold = new ImageHold{slot, this};
+                    inUseCount_.fetchAndAddRelaxed(1);
+
+                    QImage img(bufferPtr,
+                               w, h, stride,
+                               QImage::Format_ARGB32, // J420ToARGB/I420ToARGB는 non-premultiplied ARGB를 생성
+                               &VideoTrackRenderer::imageCleanup, hold);
 
                     // slot 메모리를 직접 참조하는 QImage (복사 없음)
                     QImage img(
@@ -127,7 +146,8 @@ public:
                     // QImage → QVideoFrame 래핑
                     QVideoFrame frame(img);
 #if (QT_VERSION >= QT_VERSION_CHECK(6, 5, 0))
-                    frame.setStartTime(slot->ts_us * 1000); // ns
+                    // QVideoFrame 타임스탬프는 ns 기대. RawVideoSink는 us를 넘기므로 *1000.
+                    frame.setStartTime(ts_us * 1000);
 #endif
                     if (!gotFirst_) { gotFirst_ = true; Q_EMIT firstFrameArrived(); }
 
@@ -144,8 +164,7 @@ public:
     }
 
     ~VideoTrackRenderer() override {
-        isActive_.storeRelaxed(false);
-        detachTrack();
+        qDebug() << "VideoTrackRenderer: Destructor for" << this;
     }
 
     // ----- API -----
@@ -164,11 +183,17 @@ public:
 
     Q_INVOKABLE void attachTrack(webrtc::VideoTrackInterface* track) {
         QMutexLocker lk(&mx_);
-        if (track_ == track) return;
-        if (track_) track_->RemoveSink(raw_.get());
+        if (track_ == track)
+            return;
+        auto raw_sink = raw_.get();
+        if (track_)
+        { 
+            if(raw_sink) track_->RemoveSink(raw_sink);
+        }
+
         track_ = track;
         if (track_) {
-            track_->AddOrUpdateSink(raw_.get(), rtc::VideoSinkWants{});
+            if(raw_sink) track_->AddOrUpdateSink(raw_sink, rtc::VideoSinkWants{});
             gotFirst_ = false;
             isActive_.storeRelaxed(true);
         }
@@ -180,11 +205,35 @@ public:
     }
 
     Q_INVOKABLE void detachTrack() {
+        detachTrack_raw();
+    }
+
+    Q_INVOKABLE void flushAndClear() {
+        Q_ASSERT(thread() == QThread::currentThread());
         QMutexLocker lk(&mx_);
-        if (track_) {
-            isActive_.storeRelaxed(false);
-            track_->RemoveSink(raw_.get());
-            track_ = nullptr;
+        if (sink_) {
+            qDebug() << "VideoTrackRenderer: Flushing with a null frame for" << this;
+            sink_->setVideoFrame(QVideoFrame());
+        }
+    }
+
+    Q_INVOKABLE void safeDestroy() {
+        Q_ASSERT(thread() == QThread::currentThread());
+        // testAndSetRelaxed(false, true)는 첫 호출에만 true를 반환합니다.
+        // 만약 false를 반환했다면, 이미 파괴 절차가 시작되었다는 의미입니다.
+        if (!isDying_.testAndSetRelaxed(false, true)) {
+            return; // 이미 파괴 중이므로 아무것도 하지 않음
+        }
+
+        qDebug() << "VideoTrackRenderer: safeDestroy called for" << this;
+        isActive_.storeRelaxed(false);
+        detachTrack_raw();
+
+        if (inUseCount_.loadRelaxed() == 0) {
+            qDebug() << "VideoTrackRenderer: No buffers in use, deleting later" << this;
+            deleteLater();
+        } else {
+            qDebug() << "VideoTrackRenderer: Buffers still in use (" << inUseCount_.loadRelaxed() << "), deferring deletion for" << this;
         }
     }
 
@@ -203,6 +252,15 @@ Q_SIGNALS:
     void videoSinkChanged();
 
 private:
+    void detachTrack_raw() {
+        QMutexLocker lk(&mx_);
+        if (track_) {
+            auto raw_sink = raw_.get();
+            if(raw_sink) track_->RemoveSink(raw_sink);
+            track_ = nullptr;
+        }
+    }
+
     struct PoolSlot {
         QByteArray data;            // RGBA 픽셀 버퍼
         int w = 0;
@@ -212,12 +270,28 @@ private:
         QAtomicInteger<bool> inUse{false};
     };
 
-    struct ImageHold { PoolSlot* slot = nullptr; };
+    // QImage가 해제될 때 호출되는 cleanup에서 사용할 홀더
+    struct ImageHold {
+        PoolSlot* slot = nullptr;
+        VideoTrackRenderer* renderer = nullptr;
+    };
 
     static void imageCleanup(void* info) {
         auto* hold = static_cast<ImageHold*>(info);
-        if (hold && hold->slot) hold->slot->inUse.storeRelaxed(false);
-        delete hold;
+        if (hold && hold->slot && hold->renderer) {
+            // qDebug() << "VideoTrackRenderer: Reclaiming buffer"
+            //          << reinterpret_cast<const uchar*>(hold->slot->data.constData())
+            //          << "for renderer" << hold->renderer;
+
+            hold->slot->inUse.storeRelaxed(false);
+            const int prevCount = hold->renderer->inUseCount_.fetchAndSubRelaxed(1);
+
+            if (hold->renderer->isDying_.loadRelaxed() && prevCount == 1) {
+                qDebug() << "VideoTrackRenderer: Last buffer reclaimed, deleting later" << hold->renderer;
+                QMetaObject::invokeMethod(hold->renderer, "deleteLater", Qt::QueuedConnection);
+            }
+        }
+        delete hold; // 홀더 해제
     }
 
 private:
@@ -232,8 +306,6 @@ private:
     std::array<PoolSlot, POOL_SIZE> pool_;
     bool gotFirst_ = false;
     QAtomicInteger<bool> isActive_{false};
-
-    // 성능 옵션
-    std::atomic<int>      throttleFps_{0};     // 0이면 비활성, 예: 30
-    std::atomic<int64_t>  lastAcceptedUs_{0};  // 쓰로틀용
+    QAtomicInteger<bool> isDying_{false};
+    QAtomicInteger<int> inUseCount_{0};
 };
