@@ -53,15 +53,15 @@ std::vector<AudioDeviceInfo> CustomAudioTrackSource::ListDevices() {
         // --- 장치 상세 정보 로깅 ---
         ma_device_info deviceInfo;
         if (ma_context_get_device_info(&context, ma_device_type_capture, &pCaptureDeviceInfos[i].id, &deviceInfo) != MA_SUCCESS) {
-            LOGE("Device " << i, "Failed to get detailed info for " << pCaptureDeviceInfos[i].name);
+            LOGE(string_format("Device %u", i), "Failed to get detailed info for " << pCaptureDeviceInfos[i].name);
             continue;
         }
 
-        LOGI("Device " << i, "Name: " << deviceInfo.name);
-        LOGI("Device " << i, "Is Default: " << (deviceInfo.isDefault ? "Yes" : "No"));
+        LOGI(string_format("Device %u", i), "Name: " << deviceInfo.name);
+        LOGI(string_format("Device %u", i), "Is Default: " << (deviceInfo.isDefault ? "Yes" : "No"));
 
         for (ma_uint32 j = 0; j < deviceInfo.nativeDataFormatCount; ++j) {
-            LOGI("Device " << i, "  Format " << j << ": "
+            LOGI(string_format("Device %u", i), "  Format " << j << ": "
                 << "Format=" << ma_get_format_name(deviceInfo.nativeDataFormats[j].format)
                 << ", Channels=" << deviceInfo.nativeDataFormats[j].channels
                 << ", SampleRate=" << deviceInfo.nativeDataFormats[j].sampleRate);

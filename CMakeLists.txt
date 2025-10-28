@@ -36,6 +36,11 @@ set(THIRD_PARTY_DIR ${CMAKE_SOURCE_DIR}/../third_party)
 file(GLOB_RECURSE WEBRTC_LIBS "${WEBRTC_OUT}/obj/*.lib")
 file(GLOB_RECURSE OPENCV "${CMAKE_SOURCE_DIR}/../out/${CMAKE_BUILD_TYPE}/opencv/x64/vc17/staticlib/*.lib")
 
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    add_definitions(-DCONTROL_DEBUG)
+endif()
+
+
 # --- 3) Include Paths ---
 include_directories(
     include

@@ -368,6 +368,7 @@ void RoomWorker::closeConsumer(QString consumerId)
 {
     try
     {
+        LOGI("RoomWorker", "closeConsumer: " << consumerId.toStdString());
         core_->closeConsumer(consumerId.toStdString());
     }
     catch (const std::exception &e)
