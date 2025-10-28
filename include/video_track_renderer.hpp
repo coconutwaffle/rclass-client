@@ -180,20 +180,31 @@ public:
     }
 
     Q_INVOKABLE void attachTrack(webrtc::VideoTrackInterface* track) {
-        QMutexLocker lk(&mx_);
-        if (track_ == track)
-            return;
-        auto raw_sink = raw_.get();
-        if (track_)
-        { 
-            if(raw_sink) track_->RemoveSink(raw_sink);
+        rtc::scoped_refptr<webrtc::VideoTrackInterface> old_track;
+        rtc::scoped_refptr<webrtc::VideoTrackInterface> new_track(track);
+
+        {
+            QMutexLocker lk(&mx_);
+            if (track_ == new_track)
+                return;
+            
+            old_track = track_;
+            track_ = new_track;
+
+            if (new_track) {
+                gotFirst_ = false;
+                isActive_.storeRelaxed(true);
+            }
         }
 
-        track_ = track;
-        if (track_) {
-            if(raw_sink) track_->AddOrUpdateSink(raw_sink, rtc::VideoSinkWants{});
-            gotFirst_ = false;
-            isActive_.storeRelaxed(true);
+        auto raw_sink = raw_.get();
+
+        if (old_track && raw_sink) {
+            old_track->RemoveSink(raw_sink);
+        }
+        
+        if (new_track && raw_sink) {
+            new_track->AddOrUpdateSink(raw_sink, rtc::VideoSinkWants{});
         }
     }
 
@@ -241,12 +252,22 @@ Q_SIGNALS:
 
 private:
     void detachTrack_raw() {
-        QMutexLocker lk(&mx_);
-        if (track_) {
-            auto raw_sink = raw_.get();
-            if(raw_sink) track_->RemoveSink(raw_sink);
+        qDebug() << "detachTrack_raw start";
+        rtc::scoped_refptr<webrtc::VideoTrackInterface> track_to_remove;
+        {
+            QMutexLocker lk(&mx_);
+            track_to_remove = track_;
             track_ = nullptr;
         }
+
+        if (track_to_remove) {
+            auto raw_sink = raw_.get();
+            if (raw_sink) {
+                qDebug() << "call track_->RemoveSink(raw_sink)";
+                track_to_remove->RemoveSink(raw_sink);
+            }
+        }
+        qDebug() << "detachTrack_raw end";
     }
 
     struct PoolSlot {
