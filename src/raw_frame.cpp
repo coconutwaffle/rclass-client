@@ -30,8 +30,10 @@ void RawVideoSink::OnFrame(const webrtc::VideoFrame& frame) {
     ARGBView view;
     if (req_) view = req_(w, h, ts);
 
-    // 요청 실패 시 scratch로 변환
+    
     if (!view) {
+        return; // 그냥 frame drop
+        // 요청 실패 시 scratch로 변환
         std::lock_guard<std::mutex> lk(scratch_mx_);
         const int need = w * 4 * h;
         if ((int)scratch_.size() < need) scratch_.resize(need);

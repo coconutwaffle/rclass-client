@@ -14,6 +14,7 @@
 #include <QAtomicInteger>
 #include <array>
 #include <QDebug>
+#include <QTimer>
 
 #include "raw_frame.hpp"
 #include <api/media_stream_interface.h>
@@ -32,7 +33,7 @@ class VideoTrackRenderer : public QObject
     Q_PROPERTY(QVideoSink* videoSink READ videoSink WRITE setVideoSink NOTIFY videoSinkChanged)
 
 public:
-    static constexpr int POOL_SIZE = 8; // 여유 있게 (드롭 정책 추가시 더 작게도 가능)
+    static constexpr int POOL_SIZE = 12;
 
     explicit VideoTrackRenderer(webrtc::VideoTrackInterface *track = nullptr,
                                 QObject *parent = nullptr)
@@ -48,6 +49,7 @@ public:
 
         // WebRTC → RawVideoSink 버퍼 요청
         RequestARGBBuffer req = [this](int w, int h, int64_t ts_us) -> ARGBView {
+            stats_.frames_in.fetchAndAddRelaxed(1);
             QMutexLocker lk(&mx_);
             PoolSlot* chosen = nullptr;
 
@@ -61,7 +63,8 @@ public:
 
             // (정책 1) 포화 시 프레임 드롭: view를 비워서 on_ready() 쪽에서 무시
             if (!chosen) {
-                // qWarning() << "VideoTrackRenderer: pool full -> dropping frame";
+                stats_.pool_full_drops.fetchAndAddRelaxed(1);
+                qWarning() << "VideoTrackRenderer: pool full -> dropping frame";
                 return {}; // 빈 뷰 반환 → RawVideoSink가 fallback 변환을 수행할 수 있으므로 on_ready에서 반드시 필터링
             }
 
@@ -74,6 +77,12 @@ public:
             chosen->h   = h;
             chosen->stride = stride;
             chosen->ts_us  = ts_us;
+
+            int now = inUseCount_.loadRelaxed();
+            int peak = stats_.occupancy_peak.loadRelaxed();
+            if (now > peak) stats_.occupancy_peak.storeRelaxed(now);
+
+            stats_.frames_granted.fetchAndAddRelaxed(1);
 
             return rclass::ARGBView{
                 reinterpret_cast<uint8_t*>(chosen->data.data()),
@@ -99,6 +108,7 @@ public:
             }
             if (!slot) {
                 // 우리 슬롯이 아니면 (RawVideoSink의 scratch 등) 사용하지 않음 → 드롭
+                stats_.not_ours_drops.fetchAndAddRelaxed(1);
                 return;
             }
 
@@ -159,6 +169,45 @@ public:
 
         if (track_)
             attachTrack(track);
+#if defined(CONTROL_DEBUG)
+        auto timer = new QTimer(this);
+        timer->setInterval(2000);
+        struct Last {
+            quint64 in=0, granted=0, queued=0, presented=0;
+            quint64 drop_pool=0, drop_not_ours=0, drop_inactive=0, drop_nullsink=0, reclaimed=0;
+        } *last = new Last{};
+        connect(timer, &QTimer::timeout, this, [this, last]{
+            auto diff = [&](quint64 cur, quint64 &prev){ quint64 d = cur - prev; prev = cur; return d; };
+            quint64 in  = stats_.frames_in.loadRelaxed();
+            quint64 gr  = stats_.frames_granted.loadRelaxed();
+            quint64 qd  = stats_.frames_queued.loadRelaxed();
+            quint64 ps  = stats_.frames_presented.loadRelaxed();
+            quint64 dp  = stats_.pool_full_drops.loadRelaxed();
+            quint64 dno = stats_.not_ours_drops.loadRelaxed();
+            quint64 dia = stats_.inactive_drops.loadRelaxed();
+            quint64 dns = stats_.nullsink_drops.loadRelaxed();
+            quint64 rc  = stats_.cleanup_reclaims.loadRelaxed();
+
+            qInfo().noquote() << QStringLiteral(
+                "VTR[%1] 1s: in=%2, grant=%3, queue=%4, present=%5 | "
+                "drop(pool)=%6, drop(not_ours)=%7, drop(inactive)=%8, drop(nullsink)=%9 | "
+                "reclaim=%10 | inUse=%11/%12 peak=%13")
+                .arg((quintptr)this, 0, 16)
+                .arg(diff(in,  last->in))
+                .arg(diff(gr,  last->granted))
+                .arg(diff(qd,  last->queued))
+                .arg(diff(ps,  last->presented))
+                .arg(diff(dp,  last->drop_pool))
+                .arg(diff(dno, last->drop_not_ours))
+                .arg(diff(dia, last->drop_inactive))
+                .arg(diff(dns, last->drop_nullsink))
+                .arg(diff(rc,  last->reclaimed))
+                .arg(inUseCount_.loadRelaxed())
+                .arg(POOL_SIZE)
+                .arg(stats_.occupancy_peak.loadRelaxed());
+        });
+        timer->start();
+#endif
     }
 
     ~VideoTrackRenderer() override {
@@ -295,6 +344,7 @@ private:
 
             hold->slot->inUse.storeRelaxed(false);
             const int prevCount = hold->renderer->inUseCount_.fetchAndSubRelaxed(1);
+            hold->renderer->stats_.cleanup_reclaims.fetchAndAddRelaxed(1);
 
             if (hold->renderer->isDying_.loadRelaxed() && prevCount == 1) {
                 qDebug() << "VideoTrackRenderer: Last buffer reclaimed, deleting later" << hold->renderer;
@@ -304,7 +354,23 @@ private:
         delete hold; // 홀더 해제
     }
 
+    struct Stats {
+        QAtomicInteger<quint64> frames_in{0};
+        QAtomicInteger<quint64> frames_granted{0};     // 풀 슬롯을 받아 변환됨
+        QAtomicInteger<quint64> frames_queued{0};      // GUI로 invoke되어 setVideoFrame 시도
+        QAtomicInteger<quint64> frames_presented{0};   // 실제 sink로 들어간 수 (setVideoFrame 호출수)
+
+        QAtomicInteger<quint64> pool_full_drops{0};    // req 단계에서 풀 고갈
+        QAtomicInteger<quint64> not_ours_drops{0};     // on_ready에서 "우리 슬롯 아님"
+        QAtomicInteger<quint64> inactive_drops{0};     // isActive_==false로 드롭
+        QAtomicInteger<quint64> nullsink_drops{0};     // sink_==nullptr로 드롭
+
+        QAtomicInteger<quint64> cleanup_reclaims{0};   // imageCleanup 호출수
+        QAtomicInteger<int>     occupancy_peak{0};     // 관측된 최대 동시 점유
+    };
+
 private:
+    Stats stats_;
     QMutex mx_;
     QPointer<QVideoSink> sink_;
     rtc::scoped_refptr<webrtc::VideoTrackInterface> track_;
