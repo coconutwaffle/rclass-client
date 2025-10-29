@@ -27,7 +27,7 @@ Item {
         property var focusedDelegate: null   // 현재 확대된 delegate 참조
 
         function focusDelegate(delegateItem) {
-            console.log("GroupView.qml focusDelegate start")
+            console.log("GroupView.qml focusDelegate start " + delegateItem)
             var found = false
             for (var i = 0; i < grid.count; i++) {
                 var item = grid.itemAtIndex(i)
@@ -158,8 +158,9 @@ Item {
                 height: 180
                 property bool isFullView: false
                 property alias playButton: consumeButton
+                property alias deleteButton: deleteButton
                 property bool playing: consumeButton.playing
-
+                property var gid: model.groupId
                 function togglePlay() {
                     consumeButton.clicked()
                 }
@@ -528,8 +529,14 @@ Item {
             if (groupModel) groupModel.upsert(groupdata)
         }
         function onGroupDeleted(gid) {
-            if (groupModel) groupModel.removeById(gid)
-            eventLinter.focusDelegate(null)
+            console.log(`GroupView.qml onGroupDeleted gid: ${gid} count: ${groupModel.count}`)
+            for (var i = 0; i < groupModel.count; ++i) {
+                var data = grid.itemAtIndex(i)
+                if (data.gid !== gid) continue
+                data.deleteButton.clicked()
+                break
+            }
+            console.log(`GroupView.qml onGroupDeleted end`)
         }
     }
     Connections {
@@ -545,13 +552,11 @@ Item {
     }
 
     function restartMedia(groupId, change) {
-        onsole.log("GroupView.qml restartMedia start")
-        for (var i = 0; i < groupModel.count; ++i) {
-            var data = groupModel.get(i)
-            if (data.groupId !== groupId) continue
-
+        console.log(`GroupView.qml restartMedia ${groupId} ${change}start`)
+        for (var i = 0; i < grid.count; ++i) {
             var delegateItem = grid.itemAtIndex(i)
             if (!delegateItem) return
+            if (delegateItem.gid !== groupId) continue
 
             // 현재 재생 여부 스냅샷
             var wasVideoPlaying = !!delegateItem.mediaViewRef.videoSource || delegateItem.playButton.playing

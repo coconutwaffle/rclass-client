@@ -55,7 +55,7 @@ bool RoomWorker::initialize()
         };
         cbs.onGroupDelete = [this](int groupId)
         {
-            std::cout << "onGroupDelete groupId=" << groupId << std::endl;
+            LOGI("onGroupDelete"," groupId=" << groupId);
             Q_EMIT groupDeleted(groupId);
         };
         cbs.onLogCompl = [this](const json& j){
