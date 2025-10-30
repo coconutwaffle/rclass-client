@@ -386,6 +386,7 @@ Item {
                         text: "공유 시작"
                         Layout.fillWidth: true
                         highlighted: true
+                        enabled: targetCombo.currentIndex > 0
                         onClicked: {
                             console.log("GroupView.qml startShareButton clicked start")
                             const type = shareTypeCombo.model[shareTypeCombo.currentIndex].type

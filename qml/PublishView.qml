@@ -65,7 +65,7 @@ ColumnLayout {
     ComboBox {
         id: videoDeviceCombo
         Layout.fillWidth: true
-        model: QmlRoomClient.openCvCamlist
+        model: [{ name: "(선택 안 함)", index: -1, isOpencv: false }].concat(QmlRoomClient.openCvCamlist)
         textRole: "name"
         
         delegate: ItemDelegate {
@@ -81,7 +81,7 @@ ColumnLayout {
     ComboBox {
         id: audioDeviceCombo
         Layout.fillWidth: true
-        model: QmlRoomClient.audioDevices
+        model: [{ name: "(선택 안 함)", index: -1 }].concat(QmlRoomClient.audioDevices)
         textRole: "name"
     }
 
@@ -90,13 +90,14 @@ ColumnLayout {
         text: QmlRoomClient.publishing ? "캠 종료" : "캠 시작"
         Layout.fillWidth: true
         highlighted: QmlRoomClient.publishing
+        enabled: QmlRoomClient.publishing || videoDeviceCombo.currentIndex > 0
 
         onClicked: {
             if (QmlRoomClient.publishing) {
                 QmlRoomClient.stopPublishing()
             } else {
-                var videoDevice = videoDeviceCombo.currentIndex >= 0 ? QmlRoomClient.openCvCamlist[videoDeviceCombo.currentIndex] : { "index": -1, "isOpencv": false };
-                var audioDevice = audioDeviceCombo.currentIndex >= 0 ? QmlRoomClient.audioDevices[audioDeviceCombo.currentIndex] : { "index": -1 };
+                var videoDevice = videoDeviceCombo.model[videoDeviceCombo.currentIndex];
+                var audioDevice = audioDeviceCombo.model[audioDeviceCombo.currentIndex];
                 QmlRoomClient.startPublishing(videoDevice, audioDevice);
             }
         }
