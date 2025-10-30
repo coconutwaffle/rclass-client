@@ -154,12 +154,23 @@ target_link_libraries(test_detect_eyse
 )
 # === Python Mediapipe server 빌드 (PyInstaller via venv) ===
 set(PY_MP_DIR "${CMAKE_SOURCE_DIR}/python-mediapipe")
+set(PY_VENV_DIR "${PY_MP_DIR}/.venv")
 set(PY_VENV_PY "${PY_MP_DIR}/.venv/Scripts/python.exe")
 set(PY_DIST_EXE "${PY_MP_DIR}/dist/mediapipe_server.exe")
 set(PY_MODEL    "${PY_MP_DIR}/face_landmarker.task")
 
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+add_custom_command(
+    OUTPUT "${PY_VENV_PY}"
+    COMMAND "${Python3_EXECUTABLE}" -m venv "${PY_VENV_DIR}"
+    COMMENT "Creating Python virtual environment at ${PY_VENV_DIR}"
+)
+
+
 add_custom_command(
     OUTPUT "${PY_DIST_EXE}"
+    DEPENDS "${PY_VENV_PY}" "${PY_MP_DIR}/main.py" "${PY_MODEL}"
     COMMAND "${PY_VENV_PY}" -m pip install --upgrade -r "${PY_MP_DIR}/requirements.txt"
     COMMAND "${PY_VENV_PY}" -m PyInstaller --noconfirm --onefile 
             --name mediapipe_server
