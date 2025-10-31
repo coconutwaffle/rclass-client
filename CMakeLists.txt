@@ -62,8 +62,8 @@ link_directories(
 
 # --- 6) Requester (STATIC Library using BoringSSL) ---
 add_library(requester STATIC 
-    src/socket_request.cpp
-    include/json_message.hpp
+    src/sio/socket_request.cpp
+    include/sio/json_message.hpp
 )
 target_include_directories(requester
     PRIVATE
@@ -73,7 +73,7 @@ target_include_directories(requester
 
 # --- detect_eyse (Static Library) ---
 add_library(detect_eyse STATIC 
-    src/detect_eyes.cpp
+    src/eye_detector/detect_eyes.cpp
 )
 
 target_include_directories(detect_eyse
@@ -89,23 +89,25 @@ target_compile_definitions(requester PUBLIC BUILD_STATIC_LIB)
 
 # API import
 add_library(MyMediasoupAPI STATIC
-    src/room_client.cpp
-    src/LocalTrackManager.cpp
-    src/raw_frame.cpp
-    src/capturer_track_source.cpp
-    src/opencv_track_source.cpp
-    src/winrt_track_source.cpp
-    src/OpenCvCameraList.cpp
-    src/custom_audio_source.cpp
-    src/audio_playout_sink.cpp
+    src/track_manager/LocalTrackManager.cpp
+    src/track_manager/capturer_track_source.cpp
+    src/track_manager/opencv_track_source.cpp
+    src/track_manager/winrt_track_source.cpp
+    src/track_manager/OpenCvCameraList.cpp
+    src/track_manager/audio_playout_sink.cpp
+    src/qt/raw_frame.cpp
+    src/room/room_client.cpp
 )
 # --- WinRT Capture static lib ---
 add_library(winrt_capture STATIC
-    src/winrt_capture.cpp
-    src/dwm_capture.cpp
-    src/capture_targets.cpp
-    src/gpu_manager.cpp
-    src/d3d_device_factory.cpp
+    src/winrt_capture/winrt_capture.cpp
+    src/winrt_capture/dwm_capture.cpp
+    src/winrt_capture/capture_targets.cpp
+    src/winrt_capture/gpu_manager.cpp
+    src/winrt_capture/d3d_device_factory.cpp
+)
+add_library(audio_capture STATIC
+    src/audio_capture/custom_audio_source.cpp
 )
 target_include_directories(winrt_capture PUBLIC include)
 target_link_libraries(winrt_capture PRIVATE
@@ -130,28 +132,23 @@ target_link_libraries(MyMediasoupAPI
     detect_eyse
     winrt_capture
     requester
+    audio_capture
 )
 
 # --- 8) Executables ---
 
 #API test
+file(GLOB TEST_SOURCES
+    src/test/*.cpp
+)
 add_executable(api_test
-    src/api_class_test.cpp
-    src/api_tests.cpp
+    ${TEST_SOURCES}
 )
 target_link_libraries(api_test
     PRIVATE
     MyMediasoupAPI
 )
 
-add_executable(test_detect_eyse
-    src/test_eye_detect.cpp
-)
-
-target_link_libraries(test_detect_eyse
-    PRIVATE
-        MyMediasoupAPI
-)
 # === Python Mediapipe server 빌드 (PyInstaller via venv) ===
 set(PY_MP_DIR "${CMAKE_SOURCE_DIR}/python-mediapipe")
 set(PY_VENV_DIR "${PY_MP_DIR}/.venv")
@@ -210,18 +207,18 @@ add_compile_definitions(QT_NO_KEYWORDS)
 
 qt_add_executable(qt_app
   MANUAL_FINALIZATION
-  src/main.cpp
   qml/resources.qrc
-  src/qml_room_client.cpp
-  src/room_worker.cpp
-  src/audio_track_renderer.cpp
-  include/qml_room_client.hpp
-  include/room_worker.hpp
-  include/qml_group.hpp
-  include/qml_class.hpp
-  include/qml_class_time.hpp
-  include/video_track_renderer.hpp
-  include/audio_track_renderer.hpp
+  src/qt/main.cpp
+  src/qt/qml_room_client.cpp
+  src/qt/room_worker.cpp
+  src/qt/audio_track_renderer.cpp
+  include/qt/qml_room_client.hpp
+  include/qt/room_worker.hpp
+  include/qt/qml_group.hpp
+  include/qt/qml_class.hpp
+  include/qt/qml_class_time.hpp
+  include/qt/video_track_renderer.hpp
+  include/qt/audio_track_renderer.hpp
 )
 
 target_include_directories(qt_app PRIVATE
