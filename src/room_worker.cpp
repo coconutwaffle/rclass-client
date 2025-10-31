@@ -16,9 +16,8 @@ bool RoomWorker::initialize()
     Q_ASSERT(QThread::currentThread() == thread());  
     try
     {
-        // RoomClient 콜백을 Qt 시그널로 브릿지
-        RoomClient::Callbacks cbs;
-        cbs.onChatRecved = [this](const RoomClient::ChatMessage& msg)
+        rclass::Callbacks cbs;
+        cbs.onChatRecved = [this](const rclass::ChatMessage& msg)
         {
             QJsonObject qMsg;
             qMsg["seq"] = msg.seq;
@@ -29,11 +28,11 @@ bool RoomWorker::initialize()
             qMsg["send_to"] = QJsonDocument::fromJson(QByteArray::fromStdString(msg.send_to.dump())).array();
             Q_EMIT chatReceived(qMsg);
         };
-        cbs.onTransportState = [this](const RoomClient::TransportKind &k, const std::string &s)
+        cbs.onTransportState = [this](const rclass::TransportKind &k, const std::string &s)
         {
             Q_EMIT transportStateChanged(QString::fromStdString(k), QString::fromStdString(s));
         };
-        cbs.onGroupCreate = [this](const RoomClient::GroupUpdateData& data)
+        cbs.onGroupCreate = [this](const rclass::GroupUpdateData& data)
         {
             QJsonObject qData;
             qData["groupId"] = data.groupId;
@@ -43,7 +42,7 @@ bool RoomWorker::initialize()
             std::cout << "onGroupCreate groupId=" << data.groupId << " video_id=" << data.video_id << " audio_id=" << data.audio_id << std::endl;
             Q_EMIT groupCreated(qData);
         };
-        cbs.onGroupEdit = [this](const RoomClient::GroupUpdateData& data)
+        cbs.onGroupEdit = [this](const rclass::GroupUpdateData& data)
         {
             QJsonObject qData;
             qData["groupId"] = data.groupId;
@@ -83,14 +82,14 @@ bool RoomWorker::initialize()
             QMetaObject::invokeMethod(this, "logComplete", Qt::QueuedConnection);
             Q_EMIT lessonEnded(start_ts, end_ts);
         };
-        cbs.onAttendanceChecked = [this](const RoomClient::LessonAttendance& log) {
+        cbs.onAttendanceChecked = [this](const rclass::LessonAttendance& log) {
             json j = log;
             QJsonDocument doc = QJsonDocument::fromJson(
                 QByteArray::fromStdString(j.dump())
             );
             Q_EMIT attendanceChecked(doc.object());
         };
-        cbs.onClassEvent = [this](const RoomClient::UpdateEvent& evt) {
+        cbs.onClassEvent = [this](const rclass::UpdateEvent& evt) {
             QJsonObject obj;
             QJsonObject payload;
             if (!evt.data.is_null()) {
@@ -106,7 +105,7 @@ bool RoomWorker::initialize()
                             payload);
         };
 
-        cbs.onClassTimeEvent = [this](const RoomClient::UpdateEvent& evt) {
+        cbs.onClassTimeEvent = [this](const rclass::UpdateEvent& evt) {
             QJsonObject obj;
             if (!evt.data.is_null()) {
                 QJsonDocument doc = QJsonDocument::fromJson(
@@ -121,7 +120,7 @@ bool RoomWorker::initialize()
                                 obj);
         };
 
-        core_ = std::make_unique<RoomClient>(baseUrl_.toStdString(), 5000, cbs);
+        core_ = rclass::RoomClient::create(baseUrl_.toStdString(), 5000, cbs);
         std::random_device rd;  // 하드웨어 기반 시드
         std::mt19937 gen(rd()); // Mersenne Twister 엔진
         std::uniform_real_distribution<double> dist(0.0, 1.0);
@@ -289,7 +288,7 @@ void RoomWorker::consumeVideo(QString producerId, QString kind, int timeoutMs)
         // }
         auto consumer = core_->consume(producerId.toStdString(), kind.toStdString(), timeoutMs);
         if (consumer) {
-            auto track = consumer->GetTrack();
+            auto track = rclass::get_track(consumer);
             if (!track) {
                 LOGE("room_worker", "Consumer has no track");
                 QJsonObject err;
@@ -334,7 +333,7 @@ void RoomWorker::consumeAudio(QString producerId, QString kind, int timeoutMs)
         }
         auto consumer = core_->consume(producerId.toStdString(), kind.toStdString(), timeoutMs);
         if (consumer) {
-            auto track = consumer->GetTrack();
+            auto track = rclass::get_track(consumer);
             if (!track) {
                 LOGE("room_worker", "Consumer has no track");
                 QJsonObject err;
@@ -387,7 +386,7 @@ void RoomWorker::chatSend(QString msg, QString mode, QJsonArray sendTo, int time
     {
         auto rs = core_->chatSend(
             msg.toStdString(), mode.toStdString(),
-            RoomClient::json::parse(QJsonDocument(sendTo).toJson().constData()),
+            rclass::json::parse(QJsonDocument(sendTo).toJson().constData()),
             timeoutMs);
         Q_EMIT chatSent(QJsonDocument::fromJson(QByteArray::fromStdString(rs.dump())).object());
     }
@@ -422,7 +421,7 @@ void RoomWorker::getGroups(int timeoutMs)
 {
     try
     {
-        std::vector<RoomClient::GroupUpdateData> groups = core_->getGroups(timeoutMs);
+        std::vector<rclass::GroupUpdateData> groups = core_->getGroups(timeoutMs);
         QJsonArray groupsArray;
         for (const auto& group : groups) {
             QJsonObject groupObj;
@@ -820,7 +819,7 @@ void RoomWorker::createClass(const QString& classId, int timeoutMs) {
     }
 }
 
-void RoomWorker::editClass(const QString& classId, const RoomClient::ClassUpdate& updates, int timeoutMs) {
+void RoomWorker::editClass(const QString& classId, const rclass::ClassUpdate& updates, int timeoutMs) {
     try {
         core_->editClass(classId.toStdString(), updates, timeoutMs);
     } catch (const std::exception& e) {
@@ -845,7 +844,7 @@ void RoomWorker::deleteClass(const QString& classId, bool hard, int timeoutMs) {
     }
 }
 
-RoomClient::ClassInfoData RoomWorker::classInfo(const QString& roomName, int timeoutMs) {
+rclass::ClassInfoData RoomWorker::classInfo(const QString& roomName, int timeoutMs) {
     try {
         return core_->classInfo(roomName.toStdString(), timeoutMs);
     } catch (const std::exception& e) {
@@ -915,7 +914,7 @@ void RoomWorker::addClassTime(const QString& classId,
 }
 
 void RoomWorker::editClassTime(QString lessonTimeId,
-                                const RoomClient::LessonTimeUpdate& updates,
+                                const rclass::LessonTimeUpdate& updates,
                                 int timeoutMs) {
     try {
         core_->editClassTime(lessonTimeId.toStdString(), updates, timeoutMs);

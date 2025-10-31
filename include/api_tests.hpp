@@ -6,6 +6,7 @@
 #include <string>
 
 // Test functions
+using namespace rclass;
 int test_raw_frame();
 void RunClassRoomAttendanceTest(RoomClient& client);
 void TestChat(RoomClient& client, const std::string& roomId);

@@ -73,15 +73,15 @@ int main(int argc, char* argv[])
         {
             LOGI("TRANSPORT", kind + " -> " + state);
         };
-        auto onChatRecv = [](const RoomClient::ChatMessage &msg)
+        auto onChatRecv = [](const rclass::ChatMessage &msg)
         {
             std::cout << "[EVENT] Chat received from " << msg.from << ": " << msg.msg << std::endl;
         };
-        auto onGroupCreate = [](const RoomClient::GroupUpdateData &data)
+        auto onGroupCreate = [](const rclass::GroupUpdateData &data)
         {
             std::cout << "[EVENT] Group created: " << data.groupId << std::endl;
         };
-        auto onGroupEdit = [](const RoomClient::GroupUpdateData &data)
+        auto onGroupEdit = [](const rclass::GroupUpdateData &data)
         {
             std::cout << "[EVENT] Group edited: " << data.groupId << std::endl;
         };
@@ -90,18 +90,18 @@ int main(int argc, char* argv[])
             std::cout << "[EVENT] Group deleted: " << groupId << std::endl;
         };
 
-        RoomClient::Callbacks cbs;
+        rclass::Callbacks cbs;
         cbs.onClose = onClose;
         cbs.onChatRecved = onChatRecv;
         cbs.onTransportState = onTransportState;
         cbs.onGroupCreate = onGroupCreate;
         cbs.onGroupEdit = onGroupEdit;
         cbs.onGroupDelete = onGroupDelete;
-        RoomClient client(serverUrl, 5000, cbs);
+        auto client = RoomClient::create(serverUrl, 5000, cbs);
         
         // --- 로그인 및 출석 테스트 ---
         try{
-            client.login(userId, userId);
+            client->login(userId, userId);
             //RunClassRoomAttendanceTest(client);
         } catch(const std::exception &loginerror) {
             LOGE("login", loginerror.what());
@@ -110,19 +110,19 @@ int main(int argc, char* argv[])
         // --- 룸 조인 ---
         LOGI("JOIN", "Joining room...");
         bool isCreator = false;
-        client.join(roomId, userId, isCreator);
+        client->join(roomId, userId, isCreator);
         LOGI("JOIN", "Joined.");
 
         // --- 기능별 테스트 실행 ---
-        TestChat(client, roomId);
-        TestGroups(client);
-        TestMediaProduction(client, tm);
-        TestLogging(client);
+        TestChat(*client.get(), roomId);
+        TestGroups(*client.get());
+        TestMediaProduction(*client.get(), tm);
+        TestLogging(*client.get());
 
         // --- 종료 ---
         wait();
         LOGI("APP", "Leaving room...");
-        client.leave();
+        client->leave();
         LOGI("APP", "Bye.");
     }
     catch (const std::exception &e)

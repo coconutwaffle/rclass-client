@@ -9,7 +9,7 @@
 
 // ---------------- 내부 핸들 정의 ----------------
 struct RoomClient_Handle__ {
-    std::unique_ptr<RoomClient> impl;
+    std::unique_ptr<rclass::RoomClient> impl;
 
     // C 콜백 저장
     rc_transport_state_cb transport_cb = nullptr;
@@ -204,29 +204,29 @@ EXPORT_C_API RoomClientHandle rc_create(const char* base_url,
         auto h = new RoomClient_Handle__();
 
         // C 콜백과 연결되는 래핑 콜백 생성
-        RoomClient::Callbacks cbs;
-        // cbs.onGroupsUpdated = [h](const std::vector<RoomClient::GroupInfo>& groups) {
+        rclass::Callbacks cbs;
+        // cbs.onGroupsUpdated = [h](const std::vector<rclass::GroupInfo>& groups) {
         //     if (h->groups_cb) {
-        //         RoomClient::json j = groups;
+        //         rclass::json j = groups;
         //         const std::string dumped = j.dump();
         //         h->groups_cb(dumped.c_str(), h->groups_cb_user);
         //     }
         // };
-        cbs.onChatRecved = [h](const RoomClient::ChatMessage& msg) {
+        cbs.onChatRecved = [h](const rclass::ChatMessage& msg) {
             if (h->chat_cb) {
-                RoomClient::json j = msg;
+                rclass::json j = msg;
                 const std::string dumped = j.dump();
                 h->chat_cb(dumped.c_str(), h->chat_cb_user);
             }
         };
-        cbs.onTransportState = [h](const RoomClient::TransportKind& kind, const std::string& state) {
+        cbs.onTransportState = [h](const rclass::TransportKind& kind, const std::string& state) {
             if (h->transport_cb) {
                 h->transport_cb(kind.c_str(), state.c_str(), h->transport_cb_user);
             }
         };
         // onClose 콜백은 현재 C API에 노출되어 있지 않으므로 비워둡니다.
 
-        h->impl = std::make_unique<RoomClient>(
+        h->impl = std::make_unique<rclass::RoomClient>(
             to_string_safe(base_url),
             connectTimeoutMs,
             cbs
@@ -309,7 +309,7 @@ EXPORT_C_API int32_t rc_consume(RoomClientHandle h,
                                     to_string_safe(kind),
                                     timeoutMs);
         // JSON dump 통합: {"consumerId":"...", "placeholderStream":{...}}
-        RoomClient::json out = {
+        rclass::json out = {
             {"consumerId", res.consumerId},
             {"placeholderStream", res.placeholderStream}
         };
@@ -336,7 +336,7 @@ EXPORT_C_API int32_t rc_chat_send(RoomClientHandle h,
     if (!h || !h->impl) return -1;
     try {
         // send_to_json 은 JSON 문자열 (예: ["user1","user2"])
-        RoomClient::json send_to = RoomClient::json::parse(to_string_safe(send_to_json).empty()
+        rclass::json send_to = rclass::json::parse(to_string_safe(send_to_json).empty()
                                                            ? "[]"
                                                            : to_string_safe(send_to_json));
         auto j = h->impl->chatSend(to_string_safe(msg),
@@ -380,7 +380,7 @@ EXPORT_C_API int32_t rc_set_group(RoomClientHandle h,
                                     to_string_safe(audioId),
                                     timeoutMs);
         // JSON dump 로 감싸서 반환
-        RoomClient::json out = { {"groupId", gid} };
+        rclass::json out = { {"groupId", gid} };
         std::string dumped = out.dump();
         return CopyToUserBuffer(dumped, resultJsonBuf, resultJsonBufSize);
     } catch (...) {
@@ -396,7 +396,7 @@ EXPORT_C_API int32_t rc_del_group(RoomClientHandle h,
     if (!h || !h->impl) return -1;
     try {
         int gid = h->impl->delGroup(groupId, timeoutMs);
-        RoomClient::json out = { {"groupId", gid} };
+        rclass::json out = { {"groupId", gid} };
         std::string dumped = out.dump();
         return CopyToUserBuffer(dumped, resultJsonBuf, resultJsonBufSize);
     } catch (...) {
@@ -412,9 +412,9 @@ EXPORT_C_API int32_t rc_get_groups(RoomClientHandle h,
     try {
         auto groupsVec = h->impl->getGroups(timeoutMs);
         // C++ vector를 json 객체로 변환
-        RoomClient::json j = groupsVec;
+        rclass::json j = groupsVec;
         // 서버 응답과 동일한 {"groups": [...]} 형태로 만듭니다.
-        RoomClient::json out = {{"groups", j}};
+        rclass::json out = {{"groups", j}};
         std::string dumped = out.dump();
         return CopyToUserBuffer(dumped, resultJsonBuf, resultJsonBufSize);
     } catch (...) {

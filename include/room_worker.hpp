@@ -63,9 +63,9 @@ public Q_SLOTS:
 
     // --- Class 관련 ---
     void createClass(const QString& class_name, int timeoutMs = 8000);
-    void editClass(const QString& classId, const RoomClient::ClassUpdate& updates, int timeoutMs = 8000);
+    void editClass(const QString& classId, const rclass::ClassUpdate& updates, int timeoutMs = 8000);
     void deleteClass(const QString& classId, bool hard = false, int timeoutMs = 8000);
-    RoomClient::ClassInfoData classInfo(const QString& roomName, int timeoutMs = 8000);
+    rclass::ClassInfoData classInfo(const QString& roomName, int timeoutMs = 8000);
     void listClasses(bool includeDead = false, int timeoutMs = 8000);
     // --- LessonTime 관련 ---
     void addClassTime(const QString& classId,
@@ -77,7 +77,7 @@ public Q_SLOTS:
                                                     int early_open_window,
                                                     int timeoutMs = 8000);
     void editClassTime(QString lessonTimeId,
-                                                    const RoomClient::LessonTimeUpdate& updates,
+                                                    const rclass::LessonTimeUpdate& updates,
                                                     int timeoutMs = 8000);
     void deleteClassTime(QString lessonTimeId, int timeoutMs = 8000);
     void listClassTime(const QString& classId, int timeoutMs = 8000);
@@ -139,7 +139,7 @@ Q_SIGNALS:
     void myAttendanceGot(QJsonObject result);
     void attendanceUpdated(QJsonObject result);
 private:
-    std::unique_ptr<RoomClient> core_{nullptr};
+    std::shared_ptr<rclass::RoomClient> core_{nullptr};
     LocalTrackManager* local_ = nullptr;
     std::shared_ptr<EyesDetector> idect_{nullptr};
     QString roomId_, userId_, baseUrl_;

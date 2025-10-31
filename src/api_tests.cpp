@@ -345,7 +345,7 @@ void RunClassRoomAttendanceTest(RoomClient& client)
         LOGI("TEST", "Starting interactive class-room-attendance test...");
 
         // 1️⃣ 클래스 목록 조회
-        std::vector<RoomClient::ClassData> classes;
+        std::vector<rclass::ClassData> classes;
         try {
             classes = client.listClasses(false);
             LOGI("CLASS", "Found " + std::to_string(classes.size()) + " classes");
@@ -380,7 +380,7 @@ void RunClassRoomAttendanceTest(RoomClient& client)
         LOGI("TEST", "Selected class: " + selectedClass.class_name);
 
         // 2️⃣ 세션 목록 조회
-        RoomClient::RoomListResponse roomList;
+        rclass::RoomListResponse roomList;
         try {
             roomList = client.listRoomsByClass(selectedClass.classId, 10, 0);
             LOGI("ROOM", "Found " + std::to_string(roomList.data.size()) +
@@ -422,7 +422,7 @@ void RunClassRoomAttendanceTest(RoomClient& client)
 
         // 3️⃣ 출결 결과 조회
         try {
-            RoomClient::LessonAttendance attendance = client.getAttendanceResults(selectedRoom.room_id);
+            rclass::LessonAttendance attendance = client.getAttendanceResults(selectedRoom.room_id);
             const auto& results = attendance.results;
 
             LOGI("ATTENDANCE", "Found " + std::to_string(results.size()) + " student records");

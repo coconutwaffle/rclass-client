@@ -1,103 +1,143 @@
-// custom
-#include <room_client.hpp>
-#include <log.hpp>
-
-// c++ std
 #include <sstream>
 #include <atomic>
-#include <json.hpp>
 
-#include<LocalTrackManager.hpp>
-#include "socket_request.hpp"
-/******************************************************************************
- Mediasoup Transport Listeners
-******************************************************************************/
+#include <mediasoupclient.hpp>
+
+#include <room_client.hpp>
+#include <log.hpp>
+#include <LocalTrackManager.hpp>
+
+namespace rclass {
+    webrtc::MediaStreamTrackInterface* get_track(mediasoupclient::Consumer* consumer) {
+        return consumer->GetTrack();
+    }
+}
+
 using namespace mediasoupclient;
-using json = nlohmann::json;
-
-std::future<void> RoomClient::OnConnect(Transport* transport, const nlohmann::json& dtlsParameters) {
-    LOGI("RoomClient", "OnConnect(transportId: " << transport->GetId() << ")");
+using namespace rclass;
+class rclass::mediasoupListener
+    : public mediasoupclient::SendTransport::Listener,
+      public mediasoupclient::RecvTransport::Listener,
+      public mediasoupclient::Producer::Listener,
+      public mediasoupclient::Consumer::Listener
+{
+public:
+    mediasoupListener(std::weak_ptr<RoomClient> parent): parent_(std::move(parent)) {}
     
-    std::promise<void> promise;
-    try {
-        requester->request("connect_transport", {
-            {"transportId", transport->GetId()},
-            {"dtlsParameters", dtlsParameters}
-        }).get();
-        promise.set_value();
-    } catch (const std::exception& e) {
-        LOGE("RoomClient", "OnConnect() failed: " << e.what());
-        promise.set_exception(std::current_exception());
+    std::future<void> OnConnect(Transport* transport, const nlohmann::json& dtlsParameters) {
+        LOGI("RoomClient", "OnConnect(transportId: " << transport->GetId() << ")");
+        
+        std::promise<void> promise;
+        auto p = parent_.lock();
+        if (!p) {
+            LOGW("RoomClient", "OnConnect called but parent already destroyed.");
+            promise.set_value(); // 그냥 완료된 future 반환
+            return promise.get_future();
+        }
+        try {
+            p->requester->request("connect_transport", {
+                {"transportId", transport->GetId()},
+                {"dtlsParameters", dtlsParameters}
+            }).get();
+            promise.set_value();
+        } catch (const std::exception& e) {
+            LOGE("RoomClient", "OnConnect() failed: " << e.what());
+            promise.set_exception(std::current_exception());
+        }
+        return promise.get_future();
     }
-    return promise.get_future();
-}
 
-void RoomClient::OnConnectionStateChange(Transport* transport, const std::string& connectionState) {
-    std::stringstream ss;
-    ss << "OnConnectionStateChange(transportId: " << transport->GetId() << ", state: " << connectionState << ")";
-    LOGI("RoomClient", ss.str());
+    void OnConnectionStateChange(Transport* transport, const std::string& connectionState) {
+        auto p = parent_.lock();
+        if(!p) {
+            return;
+        }
+        std::stringstream ss;
+        ss << "OnConnectionStateChange(transportId: " << transport->GetId() << ", state: " << connectionState << ")";
+        LOGI("RoomClient", ss.str());
 
-    if (transport == sendTransport.get()) {
-        callbacks_.onTransportState("send", connectionState);
-    } else if (transport == recvTransport.get()) {
-        callbacks_.onTransportState("recv", connectionState);
+        if (transport == p->sendTransport.get()) {
+            p->callbacks_.onTransportState("send", connectionState);
+        } else if (transport == p->recvTransport.get()) {
+            p->callbacks_.onTransportState("recv", connectionState);
+        }
     }
-}
 
-std::future<std::string> RoomClient::OnProduce(SendTransport* transport, const std::string& kind, nlohmann::json rtpParameters, const nlohmann::json& appData) {
-    std::stringstream ss;
-    ss << "OnProduce(transportId: " << transport->GetId() << ", kind: " << kind << ")";
-    LOGI("RoomClient", ss.str());
-    
-    std::promise<std::string> promise;
-    try {
-        json resp = requester->request("produce", {
-            {"transportId", transport->GetId()},
-            {"kind", kind},
-            {"rtpParameters", rtpParameters},
-            {"appData", appData}
-        }).get();
-        promise.set_value(resp.value("id", ""));
-    } catch (const std::exception& e) {
-        LOGE("RoomClient", "OnProduce() failed: " << e.what());
-        promise.set_exception(std::current_exception());
+    std::future<std::string> OnProduce(SendTransport* transport, const std::string& kind, nlohmann::json rtpParameters, const nlohmann::json& appData) {
+        std::stringstream ss;
+        ss << "OnProduce(transportId: " << transport->GetId() << ", kind: " << kind << ")";
+        LOGI("RoomClient", ss.str());
+        
+        std::promise<std::string> promise;
+        
+        auto p = parent_.lock();
+        if(!p) {
+            promise.set_value(std::string(""));
+            return promise.get_future();
+        }
+
+        try {
+            json resp = p->requester->request("produce", {
+                {"transportId", transport->GetId()},
+                {"kind", kind},
+                {"rtpParameters", rtpParameters},
+                {"appData", appData}
+            }).get();
+            promise.set_value(resp.value("id", ""));
+        } catch (const std::exception& e) {
+            LOGE("RoomClient", "OnProduce() failed: " << e.what());
+            promise.set_exception(std::current_exception());
+        }
+        return promise.get_future();
     }
-    return promise.get_future();
-}
 
-std::future<std::string> RoomClient::OnProduceData(SendTransport* transport, const nlohmann::json& sctpStreamParameters, const std::string& label, const std::string& protocol, const nlohmann::json& appData) {
-    LOGI("RoomClient", "OnProduceData(transportId: " << transport->GetId() << ")");
-    
-    std::promise<std::string> promise;
-    try {
-        // This part is not implemented in the server-side logic of this example.
-        // For now, returning an empty ID.
-        promise.set_value("");
-    } catch (const std::exception& e) {
-        LOGE("RoomClient", "OnProduceData() failed: " << e.what());
-        promise.set_exception(std::current_exception());
+    std::future<std::string> OnProduceData(SendTransport* transport, const nlohmann::json& sctpStreamParameters, const std::string& label, const std::string& protocol, const nlohmann::json& appData) {
+        LOGI("RoomClient", "OnProduceData(transportId: " << transport->GetId() << ")");
+        
+        std::promise<std::string> promise;
+        auto p = parent_.lock();
+        if(!p) {
+            promise.set_value(std::string(""));
+            return promise.get_future();
+        }
+
+        try {
+            // This part is not implemented in the server-side logic of this example.
+            // For now, returning an empty ID.
+            promise.set_value("");
+        } catch (const std::exception& e) {
+            LOGE("RoomClient", "OnProduceData() failed: " << e.what());
+            promise.set_exception(std::current_exception());
+        }
+        return promise.get_future();
     }
-    return promise.get_future();
-}
 
-void RoomClient::OnTransportClose(Producer* producer) {
-    LOGI("RoomClient", "Producer's transport closed (producerId: " << producer->GetId() << ")");
-    if (!producer) return;
-    const std::string id = producer->GetId();
-    producers.erase(id);
-    producerTracks.erase(id); 
-}
+    void OnTransportClose(Producer* producer) {
+        auto p = parent_.lock();
+        if(!p) {
+            return;
+        }
+        LOGI("RoomClient", "Producer's transport closed (producerId: " << producer->GetId() << ")");
+        const std::string id = producer->GetId();
+        p->producers.erase(id);
+        p->producerTracks.erase(id); 
+    }
 
-void RoomClient::OnTransportClose(Consumer* consumer) {
-    LOGI("RoomClient", "Consumer's transport closed (consumerId: " << consumer->GetId() << ")");
-    consumers.erase(consumer->GetId());
-}
+    void OnTransportClose(Consumer* consumer) {
+        auto p = parent_.lock();
+        if(!p) {
+            return;
+        }
+        LOGI("RoomClient", "Consumer's transport closed (consumerId: " << consumer->GetId() << ")");
+        p->consumers.erase(consumer->GetId());
+    }
+private:
+    std::weak_ptr<RoomClient> parent_;
+};
 
-
-/******************************************************************************
- RoomClient
-******************************************************************************/
-
+struct RoomClient::Impl {
+    mediasoupclient::PeerConnection::Options opts;
+};
 RoomClient::RoomClient(const std::string& base_url,
                        int connectTimeoutMs,
                        const Callbacks& callbacks)
@@ -244,6 +284,7 @@ RoomClient::RoomClient(const std::string& base_url,
                 LOGE("RoomClient", "Payload: " << j.dump());
             }
         });
+    imp = std::make_unique<Impl>();
 }
 
 RoomClient::~RoomClient() {
@@ -253,6 +294,11 @@ RoomClient::~RoomClient() {
     {
         Cleanup();
     }
+}
+void RoomClient::init() {
+    auto self = shared_from_this();  // ✅ 이제 안전!
+    std::cout << "RoomClient 초기화 완료. use_count = " << self.use_count() << "\n";
+    listner = std::make_unique<mediasoupListener>(self);
 }
 
 void RoomClient::join(const std::string& roomId, const std::string& userId,  bool &isCreator, int timeoutMs) {
@@ -267,12 +313,12 @@ void RoomClient::join(const std::string& roomId, const std::string& userId,  boo
 
     json rtpCapabilities = joinResp["rtpCapabilities"];
     device = std::make_unique<Device>();
-    opts.config.sdp_semantics = webrtc::SdpSemantics::kUnifiedPlan;
+    imp->opts.config.sdp_semantics = webrtc::SdpSemantics::kUnifiedPlan;
     webrtc::PeerConnectionInterface::IceServer server;
     server.uri = "stun:stun.l.google.com:19302";
-    opts.config.servers.push_back(server);
-    opts.factory = LocalTrackManager::Instance().GetFactory().get();
-    device->Load(rtpCapabilities, &opts); //TODO turn serber setting;
+    imp->opts.config.servers.push_back(server);
+    imp->opts.factory = LocalTrackManager::Instance().GetFactory().get();
+    device->Load(rtpCapabilities, &imp->opts); //TODO turn serber setting;
 
     requester->request("store_rtp_capabilities",
         json{{"rtpCapabilities", device->GetRtpCapabilities()}}, timeoutMs).get();
@@ -322,7 +368,7 @@ std::string RoomClient::startProducing(rtc::scoped_refptr<webrtc::MediaStreamTra
     {
         // encodings(시뮬캐스트 등) / codecOptions이 없다면 nullptr
         rawProducer = sendTransport->Produce(
-            /* Producer::Listener */ this,
+            /* Producer::Listener */ listner.get(),
             /* track               */ track.get(),
             /* RtpEncodingParameters */ nullptr,
             /* encodings           */ nullptr,
@@ -362,7 +408,7 @@ void RoomClient::stopProducing(const std::string& producerId) {
     }
 }
 
-mediasoupclient::Consumer* RoomClient::consume(const std::string& producerId,
+Consumer* RoomClient::consume(const std::string& producerId,
                                               const std::string& kind, int timeoutMs) {
     if (!recvTransport) throw std::runtime_error("Recv transport not initialized");
 
@@ -374,7 +420,7 @@ mediasoupclient::Consumer* RoomClient::consume(const std::string& producerId,
     json resp = requester->request("consume", params, timeoutMs).get();
 
     json rtpParameters = resp.at("rtpParameters");
-    auto consumer = recvTransport->Consume(this, 
+    auto consumer = recvTransport->Consume(listner.get(), 
         resp.at("id"), 
         resp.at("producerId"), 
         resp.at("kind"), 
@@ -417,13 +463,13 @@ void RoomClient::leave(int timeoutMs) {
     if (requester) requester->close();
 }
 
-RoomClient::json RoomClient::chatSend(const std::string& msg, const std::string& mode,
+json RoomClient::chatSend(const std::string& msg, const std::string& mode,
                                       const json& send_to, int timeoutMs) {
     json payload = { {"msg", msg}, {"mode", mode}, {"send_to", send_to} };
     return requester->request("chat_send", payload, timeoutMs).get();
 }
 
-RoomClient::json RoomClient::chatHistory(const int start_seq, const int end_seq, int timeoutMs) {
+json RoomClient::chatHistory(const int start_seq, const int end_seq, int timeoutMs) {
     json params = { {"start_seq", start_seq}, {"end_seq", end_seq} };
     return requester->request("chat_history", params, timeoutMs).get();
 }
@@ -444,7 +490,7 @@ int RoomClient::delGroup(int groupId, int timeoutMs) {
     return data.value("deletedGroupId", -1);
 }
 
-std::vector<RoomClient::GroupUpdateData> RoomClient::getGroups(int timeoutMs) {
+std::vector<rclass::GroupUpdateData> RoomClient::getGroups(int timeoutMs) {
     try {
         json groupListJson = requester->request("get_groups", json::object(), timeoutMs).get();
 
@@ -479,7 +525,7 @@ std::vector<RoomClient::GroupUpdateData> RoomClient::getGroups(int timeoutMs) {
     }
 }
 
-RoomClient::json RoomClient::getOnlineUsers(int timeoutMs) {
+json RoomClient::getOnlineUsers(int timeoutMs) {
     return requester->request("get_online_users", json::object(), timeoutMs).get();
 }
 
@@ -489,13 +535,13 @@ void RoomClient::createTransports(int timeoutMs) {
     {
         json params = requester->request("create_transport", {{"producing", true}, {"consuming", false}}, timeoutMs).get();
         sendTransport = std::unique_ptr<SendTransport>(
-            device->CreateSendTransport(this,
+            device->CreateSendTransport(listner.get(),
                 params.at("id"),
                 params.at("iceParameters"),
                 params.at("iceCandidates"),
                 params.at("dtlsParameters"),
                 params.at("sctpParameters"),
-                &opts
+                &imp->opts
             )
         );
     }
@@ -504,13 +550,13 @@ void RoomClient::createTransports(int timeoutMs) {
     {
         json params = requester->request("create_transport", {{"producing", false}, {"consuming", true}}, timeoutMs).get();
         recvTransport = std::unique_ptr<RecvTransport>(
-            device->CreateRecvTransport(this,
+            device->CreateRecvTransport(listner.get(),
                 params.at("id"),
                 params.at("iceParameters"),
                 params.at("iceCandidates"),
                 params.at("dtlsParameters"),
                 params.at("sctpParameters"),
-                &opts
+                &imp->opts
             )
         );
     }
@@ -620,21 +666,21 @@ void RoomClient::deleteClass(const std::string& classId, bool hard, int timeoutM
     requester->request("delete_class", payload, timeoutMs).get();
 }
 
-RoomClient::ClassInfoData RoomClient::classInfo(const std::string& roomName, int timeoutMs) {
+rclass::ClassInfoData RoomClient::classInfo(const std::string& roomName, int timeoutMs) {
     json payload = { {"roomName", roomName} };
     auto res = requester->request("class_info", payload, timeoutMs).get();
     return res.get<ClassInfoData>();
 }
-std::vector<RoomClient::ClassData> RoomClient::listClasses(bool includeDead, int timeoutMs) {
+std::vector<rclass::ClassData> RoomClient::listClasses(bool includeDead, int timeoutMs) {
     json payload = { {"includeDead", includeDead} };
     auto res = requester->request("list_classes", payload, timeoutMs).get();
     LOGI("listClasses", res.dump());
-    return res.get<std::vector<RoomClient::ClassData>>();
+    return res.get<std::vector<rclass::ClassData>>();
 }
 
 // --- LessonTime 관련 ---
 
-RoomClient::LessonTime RoomClient::addClassTime(const std::string& classId,
+rclass::LessonTime RoomClient::addClassTime(const std::string& classId,
                                                 const std::string& startWeekday,
                                                 const std::string& startTime,
                                                 const std::string& endWeekday,
@@ -655,7 +701,7 @@ RoomClient::LessonTime RoomClient::addClassTime(const std::string& classId,
     return res.get<LessonTime>();
 }
 
-RoomClient::LessonTime RoomClient::editClassTime(std::string lesson_time_id,
+rclass::LessonTime RoomClient::editClassTime(std::string lesson_time_id,
                                                  const LessonTimeUpdate& updates,
                                                  int timeoutMs) {
     json payload = {
@@ -673,14 +719,14 @@ void RoomClient::deleteClassTime(std::string lesson_time_id, int timeoutMs) {
     return;
 }
 
-std::vector<RoomClient::LessonTime> RoomClient::listClassTime(const std::string& classId, int timeoutMs) {
+std::vector<rclass::LessonTime> RoomClient::listClassTime(const std::string& classId, int timeoutMs) {
     json payload = { {"classId", classId} };
     auto res = requester->request("list_class_time", payload, timeoutMs).get();
     LOGI("listClassTime", res.get<json>().dump());
     return res.get<std::vector<LessonTime>>();
 }
 
-RoomClient::RoomListResponse
+rclass::RoomListResponse
 RoomClient::listRoomsByClass(const std::string& classId,
                              int limit,
                              int offset,
@@ -715,8 +761,8 @@ json RoomClient::getAttendanceResults(const std::string& roomId, int timeoutMs)
 }
 
 
-RoomClient::MyAttendanceResponse
-RoomClient::RoomClient::getMyAttendance(
+rclass::MyAttendanceResponse
+RoomClient::getMyAttendance(
     int limit,
     std::optional<uint64_t> start,
     std::optional<uint64_t> end,
@@ -742,14 +788,14 @@ RoomClient::RoomClient::getMyAttendance(
     }
 
     // 🔹 JSON → 구조체 변환
-    auto parsed = res.get<RoomClient::MyAttendanceResponse>();
+    auto parsed = res.get<rclass::MyAttendanceResponse>();
 
     LOGI("getMyAttendance",
          "Received " << parsed.records.size() << " records (total=" << parsed.total_count << ")");
 
     return parsed;
 }
-RoomClient::AttendanceUpdateResult
+rclass::AttendanceUpdateResult
 RoomClient::updateAttendanceResult(const std::string& roomId,
                                    const std::string& attendeeId,
                                    const std::string& status,
@@ -767,7 +813,7 @@ RoomClient::updateAttendanceResult(const std::string& roomId,
     auto res = requester->request("update_attendance_result", payload, timeoutMs).get();
     auto jsonRes = res.get<json>();
     LOGI("RoomClient::updateAttendanceResult", jsonRes.dump(2));
-    return jsonRes.get<RoomClient::AttendanceUpdateResult>();
+    return jsonRes.get<rclass::AttendanceUpdateResult>();
 }
 
 json RoomClient::creatAccount(const std::string& id, const std::string&name, const std::string&pwd, int timeoutMs)

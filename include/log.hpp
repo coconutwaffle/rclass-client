@@ -103,6 +103,8 @@ inline void _log_write(const std::string& tag, const std::string& msg, bool erro
 #define LOGE(tag, msg) \
     do { std::ostringstream oss; oss << msg; _log_write(tag, oss.str(), true); } while (0)
 
+#define LOGW(tag, msg) LOGE(tag, msg)
+
 #define LOGF(tag, fmt, ...) \
     do { _log_write(tag, string_format(fmt, __VA_ARGS__), false); } while (0)
 
