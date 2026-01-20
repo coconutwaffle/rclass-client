@@ -127,11 +127,7 @@ int room_test(int argc, char* argv[]) {
 
 int main(int argc, char* argv[])
 {
-    SetConsoleOutputCP(CP_UTF8);
-    SetConsoleCP(CP_UTF8);
-    _setmode(_fileno(stdout), _O_TEXT);
-    _setmode(_fileno(stderr), _O_TEXT);
-
+    set_console();
     test_raw_frame();
     run_eye_detection();
     socket_test();

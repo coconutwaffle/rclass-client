@@ -184,15 +184,6 @@ add_custom_command(
 add_custom_target(py_mediapipe ALL DEPENDS "${PY_DIST_EXE}")
 add_dependencies(py_mediapipe detect_eyse)
 
-# C API export
-# add_library(romm_client_api SHARED
-#     src/export_c_api.cpp
-# )
-# target_link_libraries(romm_client_api
-#     PRIVATE
-#     MyMediasoupAPI
-# )
-
 #QT UI qt will use MyMediasoupAPI
 find_package(Qt6 REQUIRED COMPONENTS 
   Core Gui Qml Quick

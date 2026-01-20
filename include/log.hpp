@@ -3,11 +3,15 @@
 #include <sstream>
 #include <fstream>
 #include <chrono>
-#include <iomanip>
 #include <string>
 #include <memory>
 #include <mutex>
-#include <json.hpp>
+#include <cstdio>
+#include <ctime>
+
+#include <windows.h>
+#include <io.h>
+#include <fcntl.h>
 
 // ──────────────────────────────────────────────
 // LoggerFile: LOGI/E/F 등에서만 파일에 기록하는 싱글턴
@@ -110,3 +114,10 @@ inline void _log_write(const std::string& tag, const std::string& msg, bool erro
 
 #define PRINT_JSON(title, j) \
     LOGI("JSON", std::string(title) + " = " + (j).dump(2))
+
+inline void set_console(){
+    SetConsoleOutputCP(CP_UTF8);
+    SetConsoleCP(CP_UTF8);
+    _setmode(_fileno(stdout), _O_TEXT);
+    _setmode(_fileno(stderr), _O_TEXT);
+}

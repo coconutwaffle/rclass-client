@@ -2,9 +2,10 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QtPlugin>
-#include <QQuickStyle>
 #include <QQuickWindow>
 #include <QQuickGraphicsConfiguration>
+#include <QDebug>
+
 #include "qt/qml_room_client.hpp"
 #include "qt/video_track_renderer.hpp"
 #include "qt/audio_track_renderer.hpp"
@@ -33,6 +34,7 @@ void myMessageHandler(QtMsgType type, const QMessageLogContext&, const QString &
 }
 
 int main(int argc, char *argv[]) {
+    set_console();
     LoggerFile::instance().open("app.log");
     qInstallMessageHandler(myMessageHandler);
     qDebug() << "Hello from Qt!";
